@@ -49,7 +49,7 @@
         // U+FFFD 도 함께 지운다 — HTML 파서가 원본의 U+0000 을 여기로 바꿔놓기 때문에
         // 제어문자 범위만으로는 걸러지지 않는다(브라우저가 URL 에서 U+FFFD 를 떼어내지는
         // 않아 실행으로 이어지진 않지만, 쓰레기 href 가 남는다).
-        var value = String(attr.value || "").replace(/[\s\u0000-\u001F�]/g, "");
+        var value = String(attr.value || "").replace(/[\s\u0000-\u001F\uFFFD]/g, "");
         if (name.indexOf("on") === 0) node.removeAttribute(attr.name);
         else if (/^javascript:/i.test(value)) node.removeAttribute(attr.name);
       });

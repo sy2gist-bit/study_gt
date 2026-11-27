@@ -81,6 +81,7 @@
           '<p class="ing-hint">PDF·사진·텍스트를 올리면 <b>여러분의 Claude</b>가 읽고 학습 콘텐츠로 바꿉니다. API 키는 필요 없습니다.</p>' +
           '<label class="ing-field"><span>학습 자료 파일 <span class="ing-optional">(PDF · JPG/PNG · TXT · MD, 여러 개 가능)</span></span>' +
           '<input type="file" id="ing-files" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.gif,.txt,.md,.markdown"></label>' +
+          '<div id="ing-range"></div>' +
           '<div class="ing-row">' +
             '<label class="ing-field ing-inline"><span>학습 목적</span><select id="ing-mode"><option value="exam">시험 대비</option><option value="presentation">발표 준비</option></select></label>' +
             '<label class="ing-field ing-inline"><span>목표일 <span class="ing-optional">(선택)</span></span><input type="date" id="ing-date"></label>' +
@@ -94,6 +95,14 @@
 
       modal.querySelector(".ingest-close").addEventListener("click", requestClose);
       modal.querySelector("#ing-cancel").addEventListener("click", requestClose);
+
+      // 책 한 권을 통째로 넣었을 때 쪽 범위·챕터를 고르는 칸
+      var ranger = global.StudyPdfRangeUI ? global.StudyPdfRangeUI.mount(modal.querySelector("#ing-range")) : null;
+      if (ranger) {
+        modal.querySelector("#ing-files").addEventListener("change", function (e) {
+          ranger.setFiles(e.target.files);
+        });
+      }
 
       modal.querySelector("#ing-start").addEventListener("click", function () {
         var files = modal.querySelector("#ing-files").files;
@@ -114,9 +123,12 @@
         var ac = (typeof AbortController !== "undefined") ? new AbortController() : null;
         controller.current = ac;
 
+        if (ranger && ranger.hasPending()) { errBox.hidden = false; errBox.textContent = "PDF 목차를 아직 읽는 중입니다. 잠시 뒤 다시 눌러주세요."; setRunning(false); return; }
+
         global.StudyIngest.generate({
           sample: rt.sample,
           files: files,
+          pageSelection: ranger ? ranger.selection() : null,
           mode: modal.querySelector("#ing-mode").value,
           targetDate: modal.querySelector("#ing-date").value || null,
           existingAdapters: adapters,

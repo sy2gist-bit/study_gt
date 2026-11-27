@@ -54,7 +54,9 @@
     });
   }
 
-  function extractPdf(file, label) {
+  // pages: Set<number> 또는 null(전체). 책 한 권을 통째로 넣었을 때 필요한 쪽만
+  // 뽑기 위한 것 — pdf-range.js 가 만들어 넘겨준다.
+  function extractPdf(file, label, pages) {
     return waitForPdfjs().then(function (pdfjsLib) {
       return file.arrayBuffer().then(function (buf) {
         return pdfjsLib.getDocument({
@@ -65,6 +67,7 @@
       }).then(function (pdf) {
         var pagePromises = [];
         var _loop = function (i) {
+          if (pages && !pages.has(i)) return;
           pagePromises.push(
             pdf.getPage(i).then(function (page) {
               return page.getTextContent().then(function (tc) {
@@ -90,14 +93,14 @@
     });
   }
 
-  function extractFile(file) {
+  function extractFile(file, pages) {
     var name = file.name || "파일";
     var ext = (name.split(".").pop() || "").toLowerCase();
     if (ext === "txt" || ext === "md" || ext === "markdown") {
       return readAsText(file).then(function (text) { return [{ type: "text", label: name, text: text }]; });
     }
     if (ext === "pdf") {
-      return extractPdf(file, name);
+      return extractPdf(file, name, pages);
     }
     if (["jpg", "jpeg", "png", "webp", "gif"].indexOf(ext) >= 0) {
       return readAsDataUrl(file).then(function (dataUrl) { return [{ type: "image", label: name, dataUrl: dataUrl }]; });
@@ -105,8 +108,12 @@
     return Promise.reject(new Error(name + ": 지원하지 않는 형식입니다 (pdf/jpg/png/txt/md 만 가능)"));
   }
 
-  function extractAll(files) {
-    return Promise.all(Array.prototype.map.call(files, extractFile)).then(function (groups) {
+  // selection: { "<파일명>": Set<number> } — 없으면 그 파일은 전체를 쓴다
+  function extractAll(files, selection) {
+    selection = selection || {};
+    return Promise.all(Array.prototype.map.call(files, function (f) {
+      return extractFile(f, selection[f.name] || null);
+    })).then(function (groups) {
       return groups.reduce(function (a, g) { return a.concat(g); }, []);
     });
   }
@@ -314,7 +321,7 @@
     var adapterResolved, sourceJson, modulesJson, cardsJson, finalJson, startTokens;
 
     progress("자료에서 원문 추출 중…");
-    return extractAll(opts.files).then(function (fragments) {
+    return extractAll(opts.files, opts.pageSelection).then(function (fragments) {
       if (!fragments.length) throw new Error("추출된 내용이 없습니다.");
       // opts.maxTokens 를 직접 지정했으면 그 값을 쓰고, 아니면 원문 분량으로 시작값을 추정한다.
       startTokens = opts.maxTokens || estimateStartTokens(estimateFragmentChars(fragments));

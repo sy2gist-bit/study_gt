@@ -94,6 +94,7 @@
         '<p class="ing-hint">이 키는 이 브라우저(이 기기)에만 저장되고, Anthropic 서버로만 전송됩니다. 다른 어떤 서버로도 보내지 않으며 클로드ai 계정과도 무관합니다.</p>' +
         '<label class="ing-field"><span>학습 자료 파일 <span class="ing-optional">(PDF · JPG/PNG 사진 · TXT · MD, 여러 개 선택 가능)</span></span>' +
         '<input type="file" id="ing-files" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.gif,.txt,.md,.markdown"></label>' +
+        '<div id="ing-range"></div>' +
         '<div class="ing-row">' +
           '<label class="ing-field ing-inline"><span>학습 목적</span><select id="ing-mode"><option value="exam">시험 대비</option><option value="presentation">발표 준비</option></select></label>' +
           '<label class="ing-field ing-inline"><span>목표일 <span class="ing-optional">(선택)</span></span><input type="date" id="ing-date"></label>' +
@@ -111,6 +112,14 @@
     modal.querySelector(".ingest-close").addEventListener("click", requestClose);
     modal.querySelector("#ing-cancel").addEventListener("click", requestClose);
 
+    // 책 한 권을 통째로 넣었을 때 쪽 범위·챕터를 고르는 칸
+    var ranger = global.StudyPdfRangeUI ? global.StudyPdfRangeUI.mount(modal.querySelector("#ing-range")) : null;
+    if (ranger) {
+      modal.querySelector("#ing-files").addEventListener("change", function (e) {
+        ranger.setFiles(e.target.files);
+      });
+    }
+
     modal.querySelector("#ing-start").addEventListener("click", function () {
       var apiKey = modal.querySelector("#ing-apikey").value.trim();
       var model = modal.querySelector("#ing-model").value.trim() || global.StudyIngest.DEFAULT_MODEL;
@@ -122,6 +131,7 @@
 
       if (!apiKey) { showError(errBox, "API 키를 입력하세요."); return; }
       if (!files || !files.length) { showError(errBox, "파일을 1개 이상 선택하세요."); return; }
+      if (ranger && ranger.hasPending()) { showError(errBox, "PDF 목차를 아직 읽는 중입니다. 잠시 뒤 다시 눌러주세요."); return; }
 
       global.StudyStorage.setSetting("anthropicApiKey", apiKey);
       global.StudyStorage.setSetting("anthropicModel", model);
@@ -142,6 +152,7 @@
       global.StudyIngest.generate({
         apiKey: apiKey, model: model,
         files: files, mode: mode, targetDate: targetDate,
+        pageSelection: ranger ? ranger.selection() : null,
         existingAdapters: state.existingAdapters,
         onProgress: addStep,
         signal: controller ? controller.signal : undefined

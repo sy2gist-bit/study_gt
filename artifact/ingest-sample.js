@@ -32,7 +32,9 @@
     });
   }
 
-  function extractPdf(file, label) {
+  // pages: Set<number> 또는 null(전체). 책 한 권을 통째로 넣었을 때
+  // 필요한 쪽만 뽑기 위한 것 — pdf-range.js 가 만들어 넘겨준다.
+  function extractPdf(file, label, pages) {
     return waitForPdfjs().then(function (pdfjsLib) {
       if (!pdfjsLib) throw new Error("PDF 처리기를 불러오지 못했습니다. 새로고침 후 다시 시도해보세요.");
       return file.arrayBuffer().then(function (buf) {
@@ -44,6 +46,7 @@
       }).then(function (pdf) {
         var jobs = [];
         var _page = function (i) {
+          if (pages && !pages.has(i)) return;
           jobs.push(pdf.getPage(i).then(function (page) {
             return page.getTextContent().then(function (tc) {
               var text = tc.items.map(function (it) { return it.str; }).join(" ").replace(/\s+/g, " ").trim();
@@ -67,21 +70,25 @@
     });
   }
 
-  function extractFile(file) {
+  function extractFile(file, pages) {
     var name = file.name || "파일";
     var ext = (name.split(".").pop() || "").toLowerCase();
     if (["txt", "md", "markdown"].indexOf(ext) >= 0) {
       return readAsText(file).then(function (t) { return [{ type: "text", label: name, text: t }]; });
     }
-    if (ext === "pdf") return extractPdf(file, name);
+    if (ext === "pdf") return extractPdf(file, name, pages);
     if (["jpg", "jpeg", "png", "webp", "gif"].indexOf(ext) >= 0) {
       return Promise.resolve([{ type: "image", label: name, blob: file }]);
     }
     return Promise.reject(new Error(name + ": 지원하지 않는 형식입니다 (pdf/jpg/png/txt/md 만 가능)"));
   }
 
-  function extractAll(files) {
-    return Promise.all(Array.prototype.map.call(files, extractFile)).then(function (g) {
+  // selection: { "<파일명>": Set<number> } — 없으면 그 파일은 전체를 쓴다
+  function extractAll(files, selection) {
+    selection = selection || {};
+    return Promise.all(Array.prototype.map.call(files, function (f) {
+      return extractFile(f, selection[f.name] || null);
+    })).then(function (g) {
       return g.reduce(function (a, x) { return a.concat(x); }, []);
     });
   }
@@ -121,7 +128,7 @@
     var adapterResolved, sourceJson, modulesJson, cardsJson, images = [];
 
     progress("자료에서 원문 추출 중…");
-    return extractAll(opts.files).then(function (fragments) {
+    return extractAll(opts.files, opts.pageSelection).then(function (fragments) {
       if (!fragments.length) throw new Error("추출된 내용이 없습니다.");
       images = fragments.filter(function (f) { return f.type === "image" && f.blob; }).map(function (f) { return f.blob; });
       var body = fragmentsToText(fragments);
