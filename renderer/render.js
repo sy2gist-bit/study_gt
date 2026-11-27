@@ -363,7 +363,10 @@
     }).join("");
   };
 
-  document.addEventListener("DOMContentLoaded", function () {
-    new App().boot();
-  });
+  // 이 스크립트가 DOMContentLoaded 뒤에 주입될 수도 있다(아티팩트판은 저장 계층을
+  // 먼저 준비한 뒤 render.js 를 넣는다). 그때 리스너만 걸면 영영 부팅되지 않으므로
+  // 이미 로드가 끝난 경우엔 바로 시작한다.
+  function start() { new App().boot(); }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
+  else start();
 })(window);
