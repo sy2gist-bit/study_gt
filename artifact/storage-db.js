@@ -1,0 +1,239 @@
+/* storage-db.js — IndexedDB 레이어(storage.js)를 db 기능으로 갈아끼운 것.
+   render.js 가 기대하는 이름과 반환 모양을 그대로 유지한다:
+   listContents() / getContent(id) / saveContent(obj) / listAdapters() / getAdapter(id) / saveAdapter(obj)
+
+   여기에 공유 기능이 더해진다. 기본은 비공개(나만)이고, 공유를 누른 것만
+   library/ 로 복사돼 링크 가진 모두에게 보인다. */
+(function (global) {
+  "use strict";
+  var R = global.StudyRuntime;
+
+  // id -> { where:"mine"|"shared", owner:<uid> } — getContent 가 어디서 꺼낼지 아는 데 쓴다
+  var index = Object.create(null);
+  var lastList = [];
+
+  function snapToContent(snap) {
+    if (!snap || !snap.exists) return undefined;
+    var d = snap.data();
+    // 본체는 content 필드에 통째로 넣어 저장한다(문서 최상위는 객체여야 하고,
+    // 메타만 따로 꺼내 목록에 쓰기 때문).
+    return d && d.content ? d.content : undefined;
+  }
+
+  function summaryOf(content) {
+    var m = (content && content.meta) || {};
+    return { id: m.id, title: m.title || "(제목 없음)", subtitle: m.subtitle || "", eyebrow: m.eyebrow || "" };
+  }
+
+  // ── 목록 ────────────────────────────────────────────────
+  // 내 비공개 콘텐츠 + 모든 사람이 공유한 콘텐츠를 합쳐 돌려준다.
+  // 공유본은 본체를 다 읽지 않고 선반 목록 문서(library/<uid>)의 요약만 쓴다 —
+  // 열 때 비로소 본체를 가져온다.
+  function listContents() {
+    return R.ready().then(function (rt) {
+      if (!rt.db) return [];
+      var refs = rt.uid ? R.refs(rt.db, rt.uid) : null;
+
+      var mineP = refs
+        ? refs.contents().get().then(function (q) {
+            return q.docs.map(function (s) {
+              var c = snapToContent(s);
+              if (!c) return null;
+              index[c.meta.id] = { where: "mine", owner: rt.uid };
+              return { meta: summaryOf(c), __src: "mine", __owner: rt.uid };
+            }).filter(Boolean);
+          }).catch(function () { return []; })
+        : Promise.resolve([]);
+
+      var sharedP = R.refs(rt.db, rt.uid || "x").allShelves().get().then(function (q) {
+        var out = [];
+        q.docs.forEach(function (s) {
+          var d = s.data() || {};
+          var owner = s.id;
+          (d.items || []).forEach(function (it) {
+            if (!it || !it.id) return;
+            // 내가 공유한 것은 내 비공개 목록과 겹치므로 한 번만 보여준다
+            if (index[it.id] && index[it.id].where === "mine") {
+              index[it.id].shared = true;
+              return;
+            }
+            index[it.id] = { where: "shared", owner: owner };
+            out.push({ meta: summaryOf({ meta: it }), __src: "shared", __owner: owner });
+          });
+        });
+        return out;
+      }).catch(function () { return []; });
+
+      return Promise.all([mineP, sharedP]).then(function (p) {
+        lastList = p[0].concat(p[1]);
+        return lastList;
+      });
+    });
+  }
+
+  // ── 하나 꺼내기 ─────────────────────────────────────────
+  // 링크로 바로 들어온 경우(?content=id) 색인이 비어 있을 수 있어, 없으면 훑는다.
+  function getContent(id) {
+    return R.ready().then(function (rt) {
+      if (!rt.db) return undefined;
+      var hint = index[id];
+
+      function fromMine() {
+        if (!rt.uid) return Promise.resolve(undefined);
+        return R.refs(rt.db, rt.uid).contents().doc(id).get().then(snapToContent).catch(function () { return undefined; });
+      }
+      function fromShelf(owner) {
+        return R.refs(rt.db, rt.uid || "x").shelfItems(owner).doc(id).get().then(snapToContent).catch(function () { return undefined; });
+      }
+
+      if (hint && hint.where === "mine") return fromMine().then(function (c) { return c || scanShelves(); });
+      if (hint && hint.where === "shared") return fromShelf(hint.owner);
+
+      return fromMine().then(function (c) { return c || scanShelves(); });
+
+      // 색인이 없을 때만 쓰는 마지막 수단 — 선반 목록을 읽어 주인을 찾는다
+      function scanShelves() {
+        return R.refs(rt.db, rt.uid || "x").allShelves().get().then(function (q) {
+          var owner = null;
+          q.docs.forEach(function (s) {
+            ((s.data() || {}).items || []).forEach(function (it) { if (it && it.id === id) owner = s.id; });
+          });
+          return owner ? fromShelf(owner) : undefined;
+        }).catch(function () { return undefined; });
+      }
+    });
+  }
+
+  function saveContent(content) {
+    return R.ready().then(function (rt) {
+      if (!rt.canStore) throw new Error("로그인한 상태에서만 저장할 수 있습니다.");
+      var body = { content: content, savedAt: new Date().toISOString() };
+      if (R.tooBig(body)) {
+        throw new Error("콘텐츠가 저장 한도(약 240KB)를 넘었습니다. 자료를 나눠서 더 작게 만들어보세요.");
+      }
+      index[content.meta.id] = { where: "mine", owner: rt.uid };
+      return R.refs(rt.db, rt.uid).contents().doc(content.meta.id).set(body);
+    });
+  }
+
+  function deleteContent(id) {
+    return R.ready().then(function (rt) {
+      if (!rt.canStore) return;
+      return unshare(id).catch(function () {}).then(function () {
+        delete index[id];
+        return R.refs(rt.db, rt.uid).contents().doc(id).delete();
+      });
+    });
+  }
+
+  // ── 어댑터 ──────────────────────────────────────────────
+  // 공유 콘텐츠의 어댑터는 콘텐츠와 함께 선반에 복사해 둔다(열 때 필요하므로).
+  function getAdapter(id) {
+    return R.ready().then(function (rt) {
+      if (!rt.db) return undefined;
+      function mine() {
+        if (!rt.uid) return Promise.resolve(undefined);
+        return R.refs(rt.db, rt.uid).adapters().doc(id).get()
+          .then(function (s) { return s.exists ? (s.data() || {}).adapter : undefined; })
+          .catch(function () { return undefined; });
+      }
+      return mine().then(function (a) {
+        if (a) return a;
+        // 공유본에 딸려 온 어댑터 찾기
+        return R.refs(rt.db, rt.uid || "x").allShelves().get().then(function (q) {
+          var found;
+          q.docs.forEach(function (s) {
+            var d = s.data() || {};
+            (d.adapters || []).forEach(function (ad) { if (ad && ad.id === id) found = ad; });
+          });
+          return found;
+        }).catch(function () { return undefined; });
+      });
+    });
+  }
+
+  function listAdapters() {
+    return R.ready().then(function (rt) {
+      if (!rt.db || !rt.uid) return [];
+      return R.refs(rt.db, rt.uid).adapters().get().then(function (q) {
+        return q.docs.map(function (s) { return (s.data() || {}).adapter; }).filter(Boolean);
+      }).catch(function () { return []; });
+    });
+  }
+
+  function saveAdapter(adapter) {
+    return R.ready().then(function (rt) {
+      if (!rt.canStore) throw new Error("로그인한 상태에서만 저장할 수 있습니다.");
+      return R.refs(rt.db, rt.uid).adapters().doc(adapter.id).set({ adapter: adapter });
+    });
+  }
+
+  // ── 공유 / 공유 해제 ────────────────────────────────────
+  function share(id) {
+    return R.ready().then(function (rt) {
+      if (!rt.canStore) throw new Error("로그인한 상태에서만 공유할 수 있습니다.");
+      var refs = R.refs(rt.db, rt.uid);
+      return Promise.all([getContent(id), listAdapters()]).then(function (p) {
+        var content = p[0];
+        if (!content) throw new Error("콘텐츠를 찾을 수 없습니다.");
+        var adapter = p[1].filter(function (a) { return a.id === content.adapter; })[0] || null;
+
+        var body = { content: content, adapter: adapter, owner: rt.uid, sharedAt: new Date().toISOString() };
+        if (R.tooBig(body)) throw new Error("공유 문서가 한도를 넘었습니다. 자료를 더 작게 만들어보세요.");
+
+        return refs.shelfItems().doc(id).set(body).then(function () {
+          // 선반 목록 문서 갱신 — 목록 화면이 본체를 다 읽지 않아도 되게 한다
+          return refs.shelf().get().then(function (s) {
+            var d = (s.exists && s.data()) || {};
+            var items = (d.items || []).filter(function (it) { return it && it.id !== id; });
+            items.push(Object.assign(summaryOf(content), { sharedAt: body.sharedAt }));
+            var adapters = (d.adapters || []).filter(function (a) { return a && a.id !== (adapter && adapter.id); });
+            if (adapter) adapters.push(adapter);
+            return refs.shelf().set({ items: items, adapters: adapters, owner: rt.uid });
+          });
+        }).then(function () {
+          if (index[id]) index[id].shared = true;
+        });
+      });
+    });
+  }
+
+  function unshare(id) {
+    return R.ready().then(function (rt) {
+      if (!rt.canStore) return;
+      var refs = R.refs(rt.db, rt.uid);
+      return refs.shelfItems().doc(id).delete().then(function () {
+        return refs.shelf().get().then(function (s) {
+          if (!s.exists) return;
+          var d = s.data() || {};
+          var items = (d.items || []).filter(function (it) { return it && it.id !== id; });
+          return refs.shelf().set({ items: items, adapters: d.adapters || [], owner: rt.uid });
+        });
+      }).then(function () {
+        if (index[id]) index[id].shared = false;
+      });
+    });
+  }
+
+  function isShared(id) { return !!(index[id] && index[id].shared); }
+  function infoOf(id) { return index[id] || null; }
+
+  global.StudyStorage = {
+    listContents: listContents,
+    getContent: getContent,
+    saveContent: saveContent,
+    deleteContent: deleteContent,
+    listAdapters: listAdapters,
+    getAdapter: getAdapter,
+    saveAdapter: saveAdapter,
+    // 아티팩트 전용
+    share: share,
+    unshare: unshare,
+    isShared: isShared,
+    infoOf: infoOf,
+    lastList: function () { return lastList; },
+    // API 키를 쓰지 않으므로 설정 저장은 필요 없지만, 호출부 호환을 위해 둔다
+    getSetting: function () { return Promise.resolve(undefined); },
+    setSetting: function () { return Promise.resolve(); }
+  };
+})(window);
