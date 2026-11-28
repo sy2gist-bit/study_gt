@@ -107,6 +107,14 @@
   function saveContent(content) {
     return R.ready().then(function (rt) {
       if (!rt.canStore) throw new Error("로그인한 상태에서만 저장할 수 있습니다.");
+      // db 경로로 못 쓰는 id 는 collection.doc() 이 TypeError 를 던진다. 그대로 두면
+      // 5단계 생성을 다 마친 뒤 "저장 중…" 에서 터져 작업이 통째로 날아가므로,
+      // 여기서 먼저 걸러 사람이 읽을 메시지로 알린다.
+      if (!R.isValidId(content && content.meta && content.meta.id)) {
+        throw new Error("콘텐츠 id 를 저장할 수 없는 형태로 만들었습니다: " +
+          ((content && content.meta && content.meta.id) || "(없음)") +
+          " — 영문·숫자·하이픈만 쓸 수 있습니다.");
+      }
       var body = { content: content, savedAt: new Date().toISOString() };
       if (R.tooBig(body)) {
         throw new Error("콘텐츠가 저장 한도(약 240KB)를 넘었습니다. 자료를 나눠서 더 작게 만들어보세요.");
@@ -164,6 +172,10 @@
   function saveAdapter(adapter) {
     return R.ready().then(function (rt) {
       if (!rt.canStore) throw new Error("로그인한 상태에서만 저장할 수 있습니다.");
+      if (!R.isValidId(adapter && adapter.id)) {
+        throw new Error("과목 어댑터 id 를 저장할 수 없는 형태입니다: " +
+          ((adapter && adapter.id) || "(없음)") + " — 영문·숫자·하이픈만 쓸 수 있습니다.");
+      }
       return R.refs(rt.db, rt.uid).adapters().doc(adapter.id).set({ adapter: adapter });
     });
   }

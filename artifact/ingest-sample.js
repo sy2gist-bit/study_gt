@@ -175,6 +175,12 @@
         if (!adapterResolved.id || typeof adapterResolved.id !== "string") {
           throw new Error("모델이 만든 과목 어댑터에 id가 없습니다. 다시 시도해보세요.");
         }
+        // 프롬프트로 "영문 소문자-하이픈 id" 를 부탁하지만 강제되지는 않는다.
+        // 한글이 섞여 오면 db 경로로 못 쓰므로 여기서 좁힌다 — 화면에 보이는 것은
+        // adapter.label 이라 id 가 바뀌어도 사용자에게 달라지는 것은 없다.
+        if (!global.StudyRuntime.isValidId(adapterResolved.id)) {
+          adapterResolved.id = global.StudyRuntime.safeId(adapterResolved.label || adapterResolved.id, "subj-");
+        }
         adapterResolved._isNew = true;
       }
       progress("학습 모듈 작성 중… (3/5)");
@@ -220,8 +226,8 @@
         signal: opts.signal
       });
     }).then(function (final) {
-      var id = "gen-" + String((final.meta && final.meta.title) || "content").toLowerCase()
-        .replace(/[^\w가-힣\s-]/g, "").trim().replace(/\s+/g, "-").slice(0, 40) + "-" + Date.now().toString(36);
+      // id 는 db 경로의 한 칸이 되므로 ASCII 로만 만든다 (StudyRuntime.safeId 참고).
+      var id = global.StudyRuntime.safeId((final.meta && final.meta.title), "gen-");
       var content = {
         schemaVersion: "1.0",
         adapter: adapterResolved.id,

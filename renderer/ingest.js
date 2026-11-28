@@ -307,9 +307,19 @@
     return callModelJson({ apiKey: opts.apiKey, model: opts.model, system: sys, content: prompt, maxTokens: opts.maxTokens, signal: opts.signal }, opts.onNote);
   }
 
+  // id 는 ASCII 로만 만든다. IndexedDB 는 한글 키도 받지만 이 id 가 ?content= 로
+  // 주소줄에 들어가고, 아티팩트판에서는 db 경로의 한 칸이 되어 한글이면 저장이
+  // 거부된다(경로 문법이 A-Za-z0-9_-.~:@+ 만 허용). 두 판의 규칙을 같게 둔다.
+  // 화면에 보이는 것은 meta.title 이라 id 가 영문이어도 달라지는 것은 없다.
   function slugify(s) {
-    return "gen-" + String(s || "content").toLowerCase()
-      .replace(/[^\w가-힣\s-]/g, "").trim().replace(/\s+/g, "-").slice(0, 40) + "-" + Date.now().toString(36);
+    var base = String(s == null ? "" : s)
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 32)
+      .replace(/-+$/g, "");
+    var tail = Date.now().toString(36);
+    return base ? "gen-" + base + "-" + tail : "gen-" + tail;
   }
 
   // opts: { apiKey, model, files, mode, targetDate, existingAdapters, onProgress(stageLabel), maxTokens, signal }
@@ -349,6 +359,13 @@
         // id 는 IndexedDB 의 keyPath 이자 콘텐츠가 어댑터를 찾는 열쇠라 없으면 저장도 조회도 안 된다.
         if (!adapterResolved.id || typeof adapterResolved.id !== "string") {
           throw new Error("모델이 만든 과목 어댑터에 id가 없습니다. 다시 시도해보세요.");
+        }
+        // 프롬프트로 "영문 소문자-하이픈 id" 를 부탁하지만 강제되지는 않는다. 한글이
+        // 섞여 와도 IndexedDB 는 받아주지만, 이 id 는 adapters/<id>.json 파일명이자
+        // 아티팩트판에서는 db 경로의 한 칸이라 ASCII 로 좁혀 둔다. 두 판의 규칙을
+        // 같게 유지하기 위한 것이기도 하다. 화면에 보이는 것은 adapter.label 이다.
+        if (!/^[A-Za-z0-9_\-.~:@+]{1,200}$/.test(adapterResolved.id)) {
+          adapterResolved.id = slugify(adapterResolved.label || adapterResolved.id).replace(/^gen-/, "subj-");
         }
         adapterResolved._isNew = true;
       }

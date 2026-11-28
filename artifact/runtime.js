@@ -67,6 +67,26 @@
     };
   }
 
+  // db 경로의 한 칸에 쓸 수 있는 글자는 A-Za-z0-9_-.~:@+ 뿐이다. 한글 제목에서
+  // 뽑은 id 를 그대로 쓰면 collection.doc() 이 TypeError 를 던지며, 그게 5단계
+  // 생성을 전부 마친 "저장 중…" 에서 터져 작업이 통째로 날아간다. 그래서 id 는
+  // 만들 때부터 ASCII 로 좁힌다. id 는 화면에 안 보이고(표지는 meta.title 을 쓴다)
+  // 주소줄에만 들어가므로 읽기 좋은 한글을 포기해도 잃는 게 없다.
+  var ID_OK = /^[A-Za-z0-9_\-.~:@+]{1,200}$/;
+
+  function isValidId(s) { return typeof s === "string" && ID_OK.test(s); }
+
+  function safeId(text, prefix, stamp) {
+    var base = String(text == null ? "" : text)
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")   // 한글 등 ASCII 밖은 전부 하이픈으로
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 32)
+      .replace(/-+$/g, "");
+    var tail = stamp || Date.now().toString(36);
+    return base ? (prefix + base + "-" + tail) : (prefix + tail);
+  }
+
   // 문서 상한 256 KiB. 여유를 조금 두고 240 KiB 에서 막는다.
   var DOC_LIMIT = 240 * 1024;
   function tooBig(obj) {
@@ -85,6 +105,8 @@
     refs: refs,
     nameOf: nameOf,
     tooBig: tooBig,
+    safeId: safeId,
+    isValidId: isValidId,
     DOC_LIMIT: DOC_LIMIT
   };
 })(window);
