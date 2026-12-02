@@ -124,11 +124,26 @@ perca 콘텐츠(12모듈) 실제 사용 빈도: `prose` 47 · `callout` 15 · `l
 그릴 때 지킬 것:
 
 - **색은 하드코딩하지 않는다.** `fill="#333"` 으로 쓰면 다크 모드에서 글자가
-  배경에 묻혀 사라진다. CSS 변수를 쓴다: `fill="var(--ink)"`,
-  `stroke="var(--blue)"`, `fill="var(--surface)"`.
+  배경에 묻혀 사라진다.
+  **기본은 `currentColor`** 다 — `stroke="currentColor"`, `fill="currentColor"`.
+  글자색을 그대로 따라가므로 두 테마에서 전부 맞는다. `content/perca-ceas.json`
+  의 도식 7개가 전부 이 방식이다.
+  강조가 필요한 곳에만 CSS 변수를 쓴다: `stroke="var(--blue)"`,
+  `fill="var(--surface)"`.
   쓸 수 있는 변수: `--ink`, `--ink-soft`, `--ink-faint`, `--surface`,
   `--surface-soft`, `--line`, `--blue`, `--orange`, `--teal`, `--red`, `--gray`
   (각 색엔 `-soft` 변형도 있다 — 배경 채우기용).
+- **`<svg>` 에 `role="img"` 와 `aria-label` 을 단다.** `aria-label` 은 그림 전체를
+  한 문장으로 설명한 글이다. 화면 낭독기를 쓰는 사람에게는 이것이 그림의 전부다.
+- **화살표는 `<defs><marker>` 로 정의해 재사용한다.**
+  ```xml
+  <defs><marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5"
+      markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+  ```
+  선에는 `marker-end="url(#arrow)"` 를 붙인다.
+- **그림 아래에 읽는 순서를 덧붙인다.** 도식 바로 뒤에 `list` 나 `prose` 로
+  "① … ② … ③ …" 해설을 달면 그림이 혼자 서 있지 않게 된다.
 - **`viewBox` 를 반드시 넣고 `width`/`height` 는 넣지 않는다.** 그래야 화면 폭에
   맞춰 늘고 줄어든다. 모바일에서도 봐야 한다.
 - **`viewBox` 폭은 680~720으로 잡고 글자는 14~17 단위로 쓴다.** 이게 중요한 이유는
@@ -142,8 +157,16 @@ perca 콘텐츠(12모듈) 실제 사용 빈도: `prose` 47 · `callout` 15 · `l
 - 요소 개수는 **7개 안팎**까지. 그보다 많아지면 그림이 글보다 어려워진다 —
   그럴 땐 두 개로 쪼갠다.
 
-`caption` 은 그림이 말하는 바를 한 문장으로 쓴다. 그림만 있고 캡션이 없으면
-"그래서 뭘 보라는 건지"를 독자가 추측해야 한다.
+`caption` 은 **그림 이름이 아니라 이 그림에서 알아야 할 것 한 문장**이다. 가능하면
+숫자를 넣는다. 그림만 있고 캡션이 없으면 "그래서 뭘 보라는 건지"를 독자가 추측해야
+한다.
+
+- 좋은 예: "RO2* 분자 1개가 순환 고리에 들어가면 매 회전마다 NO2가 하나씩 나온다.
+  이 논문 장비는 이 회전이 평균 30회(CL=30) 일어나게 설계되었다."
+- 나쁜 예: "라디칼 증폭 사슬"
+
+원문 그림을 베끼지 말고 **논리 구조를 재구성**한 뒤, 재구성했다는 사실을 캡션에
+밝힌다("원문 Fig.1 을 입구·반응관·출구로 단순화한 개념 모식도").
 
 `sanitizeHtml()` 이 svg 안의 `<script>` 와 `on*` 핸들러는 제거하지만, 도형과
 `viewBox`·`fill` 같은 속성은 그대로 둔다.

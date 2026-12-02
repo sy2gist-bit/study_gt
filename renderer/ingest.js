@@ -193,7 +193,11 @@
   var BAD_JSON_MSG = "모델이 돌려준 응답을 읽지 못했습니다(JSON 형식이 아님). 다시 시도하거나, 자료를 줄여서 해보세요.";
 
   function appendJsonFixNote(content) {
-    var note = "\n\n(이전 응답이 유효한 JSON이 아니었습니다. 설명 없이 JSON 객체 하나만 다시 출력하세요.)";
+    // 분량 목표를 올린 뒤로는 "JSON 이 아니다" 의 상당수가 사실은 길이 초과로
+    // 중간에 잘린 응답이다. 그래서 줄일 곳을 같이 알려준다.
+    var note = "\n\n(이전 응답이 유효한 JSON이 아니었습니다. 설명 없이 JSON 객체 하나만 다시 출력하세요. " +
+      "길어서 잘린 것이라면 도식 SVG의 장식을 덜어내고 분량 목표를 조금 낮춰서라도 " +
+      "끝까지 닫힌 JSON 하나로 출력하세요 — 잘린 응답은 통째로 버려집니다.)";
     return typeof content === "string" ? content + note : content.concat([{ type: "text", text: note }]);
   }
 
@@ -273,44 +277,77 @@
     return callModelJson({ apiKey: opts.apiKey, model: opts.model, system: sys, content: prompt, maxTokens: 2048, signal: opts.signal }, opts.onNote);
   }
 
+  // 아래 세 단계의 프롬프트 본문은 ingest-prompts.js 한 곳에 있다 —
+  // 아티팩트판과 같은 글을 써야 양쪽 품질이 갈라지지 않는다.
+  function prompts() {
+    var P = global.StudyPrompts;
+    if (!P) throw new Error("프롬프트 모듈(ingest-prompts.js)을 불러오지 못했습니다. 페이지를 새로고침 해보세요.");
+    return P;
+  }
+
   function stageModules(opts, sourceJson, adapter) {
-    var sys = "당신은 원문을 바탕으로 학습 모듈을 설계하는 도구입니다. 원문에 없는 내용은 추가하지 않습니다.";
+    var P = prompts();
     var moduleCatIds = (adapter.moduleCategories || []).map(function (c) { return c.id; });
-    var prompt = "원문(JSON): " + JSON.stringify(sourceJson) + "\n\n" +
-      "이 원문을 바탕으로 학습 모듈을 설계하세요. 모듈 개수와 분량은 원문 분량에 비례해야 합니다 — 짧은 자료를 억지로 늘리지 마세요.\n" +
-      "사용 가능한 module category: " + JSON.stringify(moduleCatIds) + "\n" +
-      "블록 타입은 이 9개만 사용: prose({text}), list({ordered,items}), callout({tone:blue|teal|null,text}), termGrid({items:[{name,def}]}), " +
-      "equation({num,expr,meaning — meaning 필수}), table({columns,rows,highlightRows}), figureCard({items:[{tag,caption,imageUri:null,takeaway}]}), qaList({items:[{q,a}]}), diagram({svg 또는 imageUri,caption}).\n" +
-      '출력 스키마: {"modules":[{"id":"m1","category":"<위 카테고리 중 하나>","title":"...","blocks":[...]}]}\n' + RULES;
-    return callModelJson({ apiKey: opts.apiKey, model: opts.model, system: sys, content: prompt, maxTokens: opts.maxTokens, signal: opts.signal }, opts.onNote);
+    var prompt = P.modulesPrompt(JSON.stringify(sourceJson), moduleCatIds, P.planOf(sourceJson), opts.mode);
+    return callModelJson({ apiKey: opts.apiKey, model: opts.model, system: P.SYS.modules, content: prompt, maxTokens: opts.maxTokens, signal: opts.signal }, opts.onNote);
   }
 
   function stageCards(opts, sourceJson, modulesJson, adapter) {
-    var sys = "당신은 능동회상(active recall)용 플래시카드를 설계하는 도구입니다. 원문에 없는 내용은 추가하지 않습니다.";
+    var P = prompts();
     var cardCatIds = (adapter.cardCategories || []).map(function (c) { return c.id; });
-    var prompt = "원문: " + JSON.stringify(sourceJson) + "\n\n모듈: " + JSON.stringify(modulesJson) + "\n\n" +
-      "이를 바탕으로 플래시카드를 만드세요. 카드 개수는 원문 분량에 비례하게(짧은 자료는 5~15장 정도) — 억지로 늘리지 마세요.\n" +
-      "사용 가능한 card category: " + JSON.stringify(cardCatIds) + "\n" +
-      '출력 스키마: {"cards":[{"id":"c1","category":"<카테고리>","priority":"core|normal","q":"...","a":"...","conceptId":"<관련 module id 또는 null>","sourceSpan":{"page":<원문의 sourceSpan.page 참고 또는 null>,"line":null}}]}\n' +
-      "priority 는 시험에 가장 자주 나올 핵심만 core로, 나머지는 normal로 표시하세요 — 전부 core로 두지 마세요.\n" + RULES;
-    return callModelJson({ apiKey: opts.apiKey, model: opts.model, system: sys, content: prompt, maxTokens: opts.maxTokens, signal: opts.signal }, opts.onNote);
+    var prompt = P.cardsPrompt(JSON.stringify(sourceJson), JSON.stringify(modulesJson), cardCatIds, P.planOf(sourceJson));
+    return callModelJson({ apiKey: opts.apiKey, model: opts.model, system: P.SYS.cards, content: prompt, maxTokens: opts.maxTokens, signal: opts.signal }, opts.onNote);
   }
 
   function stageFinal(opts, sourceJson, modulesJson, cardsJson, adapter) {
-    var sys = "당신은 학습 가이드(0단계)와 리허설 대본을 설계하는 도구입니다. 원문에 없는 내용은 추가하지 않습니다.";
-    var prompt = "원문: " + JSON.stringify(sourceJson) + "\n\n모듈: " + JSON.stringify(modulesJson) + "\n\n카드: " + JSON.stringify(cardsJson) + "\n\n" +
-      "output.mode = \"" + (opts.mode || "exam") + '" 로 고정합니다.\n' +
-      '출력 스키마: {"meta":{"eyebrow":"...","title":"...","subtitle":"...","sourceRef":"자료 출처(파일명 등)","oneLiner":"이 내용을 한 문장으로 — 핵심만 <b>강조</b> 포함 가능","pills":["...","...","...","..."],"estimatedMinutes":<정수>},' +
-      '"guide":{"headline":"...","intro":"...","steps":[{"n":1,"title":"...","minutes":<정수>,"body":"...","links":[{"tab":"study","anchor":"<module id>","label":"..."}]}],"closingCallout":"..."},' +
-      '"output":{"title":"...","targetMinutes":<정수>,"segments":[{"time":"0:00","title":"...","script":"...","keywords":["...","..."]}]}}\n' +
-      "guide.steps 는 5~6개, 그림/개요 먼저 보기 → 압축 읽기 → 가리고 맞히기 → 카드 암기 → 예상문제 점검 순서를 따르세요. " + RULES;
-    return callModelJson({ apiKey: opts.apiKey, model: opts.model, system: sys, content: prompt, maxTokens: opts.maxTokens, signal: opts.signal }, opts.onNote);
+    var P = prompts();
+    var prompt = P.finalPrompt(JSON.stringify(sourceJson), JSON.stringify(modulesJson), JSON.stringify(cardsJson), opts.mode);
+    return callModelJson({ apiKey: opts.apiKey, model: opts.model, system: P.SYS.final, content: prompt, maxTokens: opts.maxTokens, signal: opts.signal }, opts.onNote);
   }
 
   // id 는 ASCII 로만 만든다. IndexedDB 는 한글 키도 받지만 이 id 가 ?content= 로
   // 주소줄에 들어가고, 아티팩트판에서는 db 경로의 한 칸이 되어 한글이면 저장이
   // 거부된다(경로 문법이 A-Za-z0-9_-.~:@+ 만 허용). 두 판의 규칙을 같게 둔다.
   // 화면에 보이는 것은 meta.title 이라 id 가 영문이어도 달라지는 것은 없다.
+  // 자료 안의 연습문제를 찾아 풀이까지 만든다. 없으면 빈 배열이 와서 이 단계는
+  // 결과에 아무것도 남기지 않는다 — 연습문제가 없는 자료가 더 많기 때문이다.
+  function stageProblems(opts, sourceJson) {
+    var sys = "당신은 학습 자료에 실린 연습문제를 찾아 풀이를 쓰는 도구입니다. " +
+      "원문에 없는 문제를 지어내지 않고, 계산을 건너뛰지 않습니다.";
+    var prompt = "원문(JSON): " + JSON.stringify(sourceJson) + "\n\n" +
+      "이 원문에 **연습문제·예제·Problems·Exercises** 가 들어 있으면 찾아서 풀이를 쓰세요.\n" +
+      "그런 문제가 없으면 빈 배열을 돌려주세요 — 없는 문제를 만들어내지 마세요.\n\n" +
+      '출력 스키마: {"problems":[{"n":"문제 번호(원문 표기 그대로, 없으면 null)",' +
+      '"question":"문제 본문(원문 그대로)","given":"주어진 값·조건(없으면 null)",' +
+      '"hint":"어떤 개념·식으로 접근하는지 한 문장","steps":["① 쓰는 식과 대입하는 숫자","② ..."],' +
+      '"answer":"단위까지 포함한 최종 답","source":"textbook 또는 derived"}]}\n\n' +
+      "풀이 규칙:\n" +
+      "- steps 에 **쓰는 식과 대입하는 숫자를 전부** 적으세요. 암산으로 건너뛰면 대조할 수가 없습니다.\n" +
+      "- 단위를 매 단계 붙이세요.\n" +
+      "- source 는 원문에 답이 실려 있으면 \"textbook\", 직접 푼 것이면 \"derived\" 로 적으세요.\n" +
+      "- 문제에 주어지지 않은 값이 필요하면 지어내지 말고, hint 에 무엇이 더 필요한지 적고 " +
+      "steps 는 거기까지만 쓰세요.\n" +
+      "- 자신 없는 부분은 steps 안에 자신 없다고 적으세요. 틀린 답을 확신에 차서 쓰는 것이 가장 나쁩니다.\n" + RULES;
+    return callModelJson({ apiKey: opts.apiKey, model: opts.model, system: sys, content: prompt, maxTokens: opts.maxTokens, signal: opts.signal }, opts.onNote);
+  }
+
+  // 연습문제 모듈을 modules 뒤에 덧붙인다. category 는 어댑터에 실제로 있는 것 중에서 고른다.
+  function appendProblemModule(modulesJson, problems, adapter) {
+    if (!problems || !problems.length) return;
+    var ids = (adapter.moduleCategories || []).map(function (c) { return c.id; });
+    var cat = ["qa", "prob", "exercise", "trap", "concept"].filter(function (c) { return ids.indexOf(c) >= 0; })[0] || ids[0];
+    if (!cat) return;
+    modulesJson.modules = (modulesJson.modules || []).concat([{
+      id: "mprob",
+      category: cat,
+      title: "연습문제 풀이",
+      blocks: [
+        { type: "callout", tone: "blue", text: "먼저 스스로 풀어보고, 막힐 때만 힌트를 여세요. <b>“검산 필요”</b> 표시가 붙은 문제는 원문에 답이 없어 직접 푼 것이라 반드시 확인하세요." },
+        { type: "problemSet", items: problems }
+      ]
+    }]);
+  }
+
   function slugify(s) {
     var base = String(s == null ? "" : s)
       .toLowerCase()
@@ -392,6 +429,9 @@
         cards: cardsJson.cards,
         output: Object.assign({ mode: opts.mode || "exam" }, finalJson.output)
       };
+      // 모델을 또 부르지 않고 결과만 세어 본다. 얇은 곳이 있으면 말해 준다.
+      prompts().review(content, prompts().planOf(sourceJson)).forEach(function (n) { progress("※ " + n); });
+
       progress("저장 중…");
       var saveP = global.StudyStorage.saveContent(content);
       if (adapterResolved._isNew) {
