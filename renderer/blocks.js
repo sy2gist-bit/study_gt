@@ -167,6 +167,56 @@
       }).join("");
       return el("div", "qa-list-grid", html);
     },
+    // 연습문제 + 풀이. 문제만 먼저 보이고 힌트→풀이→답 순으로 열린다 —
+    // 먼저 스스로 풀어보게 하려는 것이라, 답을 바로 펼쳐두지 않는다.
+    // "다시 풀어보기" 버튼은 problem-solve.js 가 나중에 붙인다(없으면 안 붙음).
+    problemSet: function (b, ctx) {
+      var wrap = el("div", "prob-set");
+      (b.items || []).forEach(function (p, i) {
+        var card = el("div", "prob-card");
+        card.dataset.probIndex = String(i);
+
+        var head = el("div", "prob-head");
+        head.innerHTML = '<span class="prob-n">' + esc(p.n ? ("문제 " + p.n) : ("문제 " + (i + 1))) + "</span>";
+        // 교과서가 답을 주지 않아 직접 푼 문제는 눈에 띄게 표시한다 — 검산하라는 뜻
+        if (p.source === "derived") {
+          head.innerHTML += '<span class="prob-flag" title="교과서에 답이 없어 직접 푼 결과입니다">검산 필요</span>';
+        }
+        card.appendChild(head);
+
+        card.appendChild(el("div", "prob-q", applyNotation(p.question, ctx.adapter)));
+        if (p.given) card.appendChild(el("div", "prob-given", applyNotation(p.given, ctx.adapter)));
+
+        var stages = [
+          ["hint", "힌트", p.hint ? applyNotation(p.hint, ctx.adapter) : ""],
+          ["steps", "풀이", (p.steps && p.steps.length)
+            ? "<ol>" + p.steps.map(function (s) { return "<li>" + applyNotation(s, ctx.adapter) + "</li>"; }).join("") + "</ol>"
+            : ""],
+          ["answer", "답", p.answer ? applyNotation(p.answer, ctx.adapter) : ""]
+        ].filter(function (s) { return s[2]; });
+
+        if (stages.length) {
+          var actions = el("div", "prob-actions");
+          stages.forEach(function (s) {
+            var btn = el("button", "prob-btn", esc(s[1]) + " 보기");
+            btn.type = "button";
+            var panel = el("div", "prob-reveal " + s[0], s[2]);
+            panel.hidden = true;
+            btn.addEventListener("click", function () {
+              panel.hidden = !panel.hidden;
+              btn.textContent = (panel.hidden ? s[1] + " 보기" : s[1] + " 숨기기");
+              btn.classList.toggle("on", !panel.hidden);
+            });
+            actions.appendChild(btn);
+            card.appendChild(panel);  // 버튼줄 뒤에 패널이 순서대로 쌓이도록 뒤에서 옮긴다
+          });
+          card.insertBefore(actions, card.querySelector(".prob-reveal"));
+        }
+        wrap.appendChild(card);
+      });
+      return wrap;
+    },
+
     diagram: function (b, ctx) {
       var inner = b.svg ? sanitizeHtml(b.svg) : (b.imageUri ? '<img src="' + esc(b.imageUri) + '">' : "");
       var html = '<figure><div class="diagram-frame">' + inner + "</div>" +
