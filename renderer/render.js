@@ -320,6 +320,11 @@
       var btn = qs('.tab-btn[data-tab="' + t + '"]');
       if (btn) btn.setAttribute("aria-selected", String(t === tab));
     });
+    // 좁은 화면에서는 탭 막대가 가로로 넘쳐서 고른 탭이 화면 밖에 남는다.
+    var active = qs('.tab-btn[aria-selected="true"]');
+    if (active && active.scrollIntoView) {
+      try { active.scrollIntoView({ inline: "center", block: "nearest" }); } catch (e) {}
+    }
   };
 
   // ── GUIDE TAB ────────────────────────────────────────────

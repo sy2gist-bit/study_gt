@@ -21,6 +21,21 @@
   --code-bg:#101B1E;
   --code-ink:#DCEDE8;
   --shadow: 0 1px 2px rgba(20,30,28,.06), 0 6px 20px -8px rgba(20,30,28,.12);
+
+  /* 글꼴 — 한글에 모노스페이스를 씌우지 않는 것이 이 파일의 큰 규칙이다.
+     IBM Plex Mono 에는 한글 글리프가 없어서, 한글에 이 글꼴과 letter-spacing 을
+     같이 주면 시스템 글꼴로 떨어지면서 자간만 남아 "띄 엄 띄 엄" 하게 보인다.
+     그래서 라벨은 --font-ui 로 쓰고, 모노는 숫자·기호·코드(--font-num)에만 쓴다. */
+  --font-ui:"Noto Sans KR","Pretendard",-apple-system,BlinkMacSystemFont,sans-serif;
+  --font-serif:"Noto Serif KR",Georgia,serif;
+  --font-num:"IBM Plex Mono",ui-monospace,SFMono-Regular,monospace;
+
+  /* 모서리와 그림자 — 값을 흩뿌리지 않고 여기서만 정한다 */
+  --r-xs:7px; --r-sm:10px; --r-md:14px; --r-lg:18px; --r-xl:24px;
+  --sh-1: 0 1px 2px rgba(20,30,28,.05);
+  --sh-2: 0 1px 2px rgba(20,30,28,.05), 0 8px 24px -12px rgba(20,30,28,.18);
+  --sh-3: 0 2px 4px rgba(20,30,28,.06), 0 18px 44px -18px rgba(20,30,28,.28);
+  --bar-bg: rgba(242,245,244,.82);
 }
 @media (prefers-color-scheme: dark){
   :root:not([data-theme="light"]){
@@ -33,6 +48,10 @@
     --gray:#A9B8B4; --gray-soft:#1F2A2D;
     --code-bg:#0B1315; --code-ink:#CDEAE1;
     --shadow: 0 1px 2px rgba(0,0,0,.3), 0 10px 30px -10px rgba(0,0,0,.5);
+    --sh-1: 0 1px 2px rgba(0,0,0,.35);
+    --sh-2: 0 1px 2px rgba(0,0,0,.3), 0 10px 30px -14px rgba(0,0,0,.6);
+    --sh-3: 0 2px 6px rgba(0,0,0,.4), 0 20px 50px -20px rgba(0,0,0,.75);
+    --bar-bg: rgba(16,23,26,.82);
   }
 }
 :root[data-theme="dark"]{
@@ -45,6 +64,10 @@
   --gray:#A9B8B4; --gray-soft:#1F2A2D;
   --code-bg:#0B1315; --code-ink:#CDEAE1;
   --shadow: 0 1px 2px rgba(0,0,0,.3), 0 10px 30px -10px rgba(0,0,0,.5);
+  --sh-1: 0 1px 2px rgba(0,0,0,.35);
+  --sh-2: 0 1px 2px rgba(0,0,0,.3), 0 10px 30px -14px rgba(0,0,0,.6);
+  --sh-3: 0 2px 6px rgba(0,0,0,.4), 0 20px 50px -20px rgba(0,0,0,.75);
+  --bar-bg: rgba(16,23,26,.82);
 }
 
 *{box-sizing:border-box;}
@@ -52,57 +75,63 @@
 html,body{ margin:0; }
 body{
   background:var(--bg); color:var(--ink);
-  font-family:"Noto Sans KR","Pretendard",-apple-system,sans-serif;
+  font-family:var(--font-ui);
   line-height:1.7;
+  -webkit-font-smoothing:antialiased;
 }
-.wrap{ max-width:1180px; margin:0 auto; padding:28px 20px 90px; }
-h1,h2,h3{ font-family:"Noto Serif KR",serif; text-wrap:balance; line-height:1.35; margin:0; }
-code,.mono,.num{ font-family:"IBM Plex Mono",ui-monospace,monospace; font-variant-numeric:tabular-nums; }
+.wrap{ max-width:1180px; margin:0 auto; padding:0 20px 96px; }
+h1,h2,h3{ font-family:var(--font-serif); text-wrap:balance; line-height:1.35; margin:0; }
+code,.mono,.num{ font-family:var(--font-num); font-variant-numeric:tabular-nums; }
 a{ color:var(--blue); }
-:focus-visible{ outline:2px solid var(--orange); outline-offset:2px; }
+:focus-visible{ outline:2px solid var(--orange); outline-offset:2px; border-radius:4px; }
+
+/* 작은 라벨 공통 — 한글이 들어가므로 자간을 벌리거나 대문자로 바꾸지 않는다.
+   숫자만 따로 또렷하게 보이도록 tabular-nums 만 켠다. */
+.label-xs{ font-family:var(--font-ui); font-size:11.5px; font-weight:600; color:var(--ink-faint); font-variant-numeric:tabular-nums; }
 
 /* header */
-.hero{ display:flex; flex-direction:column; gap:10px; padding-block:6px 22px; border-bottom:1px solid var(--line); margin-bottom:22px; }
-.eyebrow{ font-family:"IBM Plex Mono",monospace; font-size:12px; letter-spacing:.09em; text-transform:uppercase; color:var(--teal); font-weight:600; }
-.hero h1{ font-size:clamp(26px,4vw,38px); font-weight:700; color:var(--ink); }
+.hero{ display:flex; flex-direction:column; gap:10px; padding-block:34px 24px; }
+.eyebrow{ font-family:var(--font-ui); font-size:12.5px; color:var(--teal); font-weight:600; }
+.hero h1{ font-size:clamp(28px,4.2vw,42px); font-weight:700; color:var(--ink); letter-spacing:-.01em; }
 .hero .sub{ color:var(--ink-soft); font-size:15.5px; max-width:66ch; }
-.meta-row{ display:flex; gap:10px; flex-wrap:wrap; margin-top:6px; }
-.pill{ font-size:12.5px; padding:4px 11px; border-radius:999px; background:var(--surface-soft); color:var(--ink-soft); border:1px solid var(--line); font-family:"IBM Plex Mono",monospace; }
+.meta-row{ display:flex; gap:8px; flex-wrap:wrap; margin-top:8px; }
+.pill{ font-size:12.5px; padding:5px 12px; border-radius:999px; background:var(--surface); color:var(--ink-soft); border:1px solid var(--line); font-family:var(--font-ui); box-shadow:var(--sh-1); }
 
-/* pitch card */
-.pitch{ background:linear-gradient(135deg,var(--blue-soft),var(--surface) 65%); border:1px solid var(--line); border-radius:14px; padding:22px 24px; margin-bottom:30px; box-shadow:var(--shadow); }
-.pitch .label{ font-family:"IBM Plex Mono",monospace; font-size:12px; letter-spacing:.08em; color:var(--blue); text-transform:uppercase; font-weight:600; }
-.pitch p{ margin:10px 0 0; font-size:17px; font-weight:500; }
+/* pitch card — 왼쪽 띠로 강조한다. 전면 그라데이션은 글을 읽기 어렵게 만든다. */
+.pitch{ position:relative; background:var(--surface); border:1px solid var(--line); border-left:4px solid var(--blue); border-radius:var(--r-md); padding:20px 24px 22px; margin-bottom:30px; box-shadow:var(--sh-2); }
+.pitch .label{ font-family:var(--font-ui); font-size:12px; color:var(--blue); font-weight:700; }
+.pitch p{ margin:8px 0 0; font-size:17px; font-weight:500; line-height:1.8; }
 .pitch p b{ color:var(--orange); font-weight:700; }
 
 /* layout (원문 읽기 탭의 좌측 목차) */
 .layout{ display:grid; grid-template-columns:220px 1fr; gap:36px; align-items:start; }
-nav.toc{ position:sticky; top:18px; display:flex; flex-direction:column; gap:2px; padding:14px; background:var(--surface); border:1px solid var(--line); border-radius:12px; box-shadow:var(--shadow); max-height:calc(100vh - 36px); overflow-y:auto; }
-nav.toc .toc-title{ font-size:11.5px; color:var(--ink-faint); letter-spacing:.08em; text-transform:uppercase; font-family:"IBM Plex Mono",monospace; margin-bottom:6px; }
+nav.toc{ position:sticky; top:84px; display:flex; flex-direction:column; gap:2px; padding:16px; background:var(--surface); border:1px solid var(--line); border-radius:var(--r-md); box-shadow:var(--sh-1); max-height:calc(100vh - 104px); overflow-y:auto; }
+nav.toc .toc-title{ font-size:12px; font-weight:700; color:var(--ink-faint); font-family:var(--font-ui); margin-bottom:8px; }
 nav.toc a{ display:block; padding:6px 8px; border-radius:7px; color:var(--ink-soft); text-decoration:none; font-size:13.5px; cursor:pointer; }
 nav.toc a:hover{ background:var(--surface-soft); color:var(--ink); }
 .progress-box{ margin-top:12px; padding-top:12px; border-top:1px solid var(--line); }
 .progress-bar{ height:6px; border-radius:99px; background:var(--surface-soft); overflow:hidden; margin-top:6px; }
 .progress-fill{ height:100%; background:var(--teal); width:0%; transition:width .3s; }
-.progress-label{ font-size:11.5px; color:var(--ink-faint); font-family:"IBM Plex Mono",monospace; }
+.progress-label{ font-size:12px; color:var(--ink-faint); font-family:var(--font-ui); font-variant-numeric:tabular-nums; }
 
 main{ display:flex; flex-direction:column; gap:34px; min-width:0; }
 section{ scroll-margin-top:16px; }
 
 /* 학습자료 모듈 카드 — 카테고리 색은 [style] 인라인 --cat-color 로 주입됨 */
-.mod{ background:var(--surface); border:1px solid var(--line); border-radius:12px; box-shadow:var(--shadow); overflow:hidden; transition:box-shadow .3s, outline-color .3s; }
+.mod{ background:var(--surface); border:1px solid var(--line); border-radius:var(--r-lg); box-shadow:var(--sh-2); overflow:hidden; transition:box-shadow .25s, outline-color .3s, transform .2s; }
+.mod:hover{ box-shadow:var(--sh-3); }
 .mod.nav-flash{ outline:3px solid var(--orange); outline-offset:2px; }
-.mod-head{ display:flex; align-items:center; gap:12px; padding:16px 22px; border-bottom:1px solid var(--line); }
-.mod-head .idx{ font-family:"IBM Plex Mono",monospace; font-size:13px; font-weight:600; color:var(--surface); background:var(--cat-color,var(--ink-soft)); width:26px; height:26px; border-radius:7px; display:flex; align-items:center; justify-content:center; flex:none; }
-.mod-head h2{ font-size:19px; font-weight:600; color:var(--ink); flex:1; }
-.mod-head label.chk{ display:flex; align-items:center; gap:6px; font-size:12px; color:var(--ink-faint); font-family:"IBM Plex Mono",monospace; cursor:pointer; user-select:none; }
-.mod-body{ padding:20px 22px 26px; display:flex; flex-direction:column; gap:16px; }
+.mod-head{ display:flex; align-items:center; gap:13px; padding:17px 24px; border-bottom:1px solid var(--line); background:linear-gradient(180deg,var(--surface-soft),transparent); }
+.mod-head .idx{ font-family:var(--font-num); font-size:13px; font-weight:700; color:#fff; background:var(--cat-color,var(--ink-soft)); width:28px; height:28px; border-radius:9px; display:flex; align-items:center; justify-content:center; flex:none; }
+.mod-head h2{ font-size:19.5px; font-weight:700; color:var(--ink); flex:1; }
+.mod-head label.chk{ display:flex; align-items:center; gap:6px; font-size:12.5px; color:var(--ink-faint); font-family:var(--font-ui); cursor:pointer; user-select:none; }
+.mod-body{ padding:22px 24px 28px; display:flex; flex-direction:column; gap:18px; }
 .mod-body h3{ font-size:15.5px; font-weight:600; color:var(--cat-color,var(--blue)); margin-top:4px; }
 .mod-body p{ margin:0; color:var(--ink); font-size:15px; }
 .mod-body ul,.mod-body ol{ margin:0; padding-left:20px; display:flex; flex-direction:column; gap:7px; font-size:15px; }
 .mod-body li::marker{ color:var(--ink-faint); }
 
-.callout{ background:var(--orange-soft); border-left:3px solid var(--orange); border-radius:8px; padding:12px 15px; font-size:14.5px; color:var(--ink); }
+.callout{ background:var(--orange-soft); border-left:4px solid var(--orange); border-radius:var(--r-sm); padding:14px 17px; font-size:14.5px; line-height:1.8; color:var(--ink); }
 .callout.teal{ background:var(--teal-soft); border-left-color:var(--teal); }
 .callout.blue{ background:var(--blue-soft); border-left-color:var(--blue); }
 .callout b{ color:var(--orange); }
@@ -114,22 +143,22 @@ section{ scroll-margin-top:16px; }
 .term .t-name{ font-family:"IBM Plex Mono",monospace; font-weight:600; font-size:13.5px; color:var(--blue); }
 .term .t-def{ font-size:13.5px; color:var(--ink-soft); margin-top:3px; }
 
-.eq-wrap{ display:flex; flex-direction:column; gap:6px; border:1px solid var(--line); border-radius:10px; padding:14px; background:var(--surface-soft); }
+.eq-wrap{ display:flex; flex-direction:column; gap:8px; border:1px solid var(--line); border-radius:var(--r-md); padding:16px; background:var(--surface-soft); }
 .eq{ background:var(--code-bg); color:var(--code-ink); border-radius:9px; padding:13px 16px; font-family:"IBM Plex Mono",monospace; font-size:14.5px; overflow-x:auto; white-space:pre; }
-.eq-wrap .eq-num{ font-family:"IBM Plex Mono",monospace; font-size:12px; color:var(--ink-faint); }
-.eq-wrap .eq-mean{ font-size:14px; color:var(--ink-soft); }
+.eq-wrap .eq-num{ font-family:var(--font-ui); font-size:12.5px; font-weight:700; color:var(--ink-soft); }
+.eq-wrap .eq-mean{ font-size:14.5px; line-height:1.8; color:var(--ink-soft); }
 
-.tbl-scroll{ overflow-x:auto; border:1px solid var(--line); border-radius:10px; }
+.tbl-scroll{ overflow-x:auto; border:1px solid var(--line); border-radius:var(--r-md); background:var(--surface); }
 table{ border-collapse:collapse; width:100%; min-width:480px; font-size:13.8px; }
 th,td{ padding:9px 13px; text-align:left; border-bottom:1px solid var(--line); white-space:nowrap; }
-th{ background:var(--surface-soft); font-family:"IBM Plex Mono",monospace; font-size:12px; letter-spacing:.03em; text-transform:uppercase; color:var(--ink-faint); font-weight:600; }
+th{ background:var(--surface-soft); font-family:var(--font-ui); font-size:12.5px; color:var(--ink-faint); font-weight:700; }
 td.num{ font-family:"IBM Plex Mono",monospace; color:var(--ink); }
 tr:last-child td{ border-bottom:none; }
 tr.hl td{ background:var(--orange-soft); font-weight:600; }
 
 .fig-grid{ display:grid; grid-template-columns:1fr 1fr; gap:14px; }
 .fig-card{ border:1px solid var(--line); border-radius:10px; padding:14px 16px; background:var(--surface-soft); }
-.fig-card .f-tag{ font-family:"IBM Plex Mono",monospace; font-size:12px; color:var(--blue); font-weight:600; }
+.fig-card .f-tag{ font-family:var(--font-ui); font-size:12.5px; color:var(--blue); font-weight:700; }
 .fig-card p{ font-size:13.8px; color:var(--ink-soft); margin-top:5px; }
 .fig-card img{ max-width:100%; border-radius:6px; margin-top:8px; }
 .fig-card .f-line{ font-size:13.5px; color:var(--ink); font-weight:600; margin-top:8px; border-top:1px dashed var(--line); padding-top:8px; }
@@ -143,99 +172,160 @@ details.qa-card .ans{ padding:12px 15px 14px; font-size:14px; color:var(--ink-so
 details.qa-card .ans::before{ content:"A"; font-family:"IBM Plex Mono",monospace; font-weight:700; font-size:12px; color:var(--surface); background:var(--orange); border-radius:5px; padding:2px 6px; flex:none; margin-top:1px; height:fit-content; }
 .qa-list-grid{ display:flex; flex-direction:column; gap:9px; }
 
-.diagram-frame{ border:1px solid var(--line); border-radius:10px; background:var(--surface-soft); padding:14px; }
+.diagram-frame{ border:1px solid var(--line); border-radius:var(--r-md); background:var(--surface-soft); padding:20px 18px 14px; }
 figure{ margin:0; }
-figcaption{ font-size:12.5px; color:var(--ink-faint); margin-top:8px; text-align:center; }
-svg text{ font-family:"IBM Plex Mono",monospace; fill:currentColor; }
+figcaption{ font-size:13px; line-height:1.7; color:var(--ink-soft); margin-top:12px; padding-top:12px; border-top:1px solid var(--line); text-align:left; }
+/* 도식 안에도 한글이 들어간다 — 모노로 두면 한글만 다른 글꼴로 떨어진다 */
+svg text{ font-family:var(--font-ui); fill:currentColor; }
 
 /* 출처 결속 버튼 (§7.3) */
-.source-btn{ display:inline-flex; align-items:center; gap:5px; font-family:"IBM Plex Mono",monospace; font-size:11.5px; padding:4px 10px; border-radius:7px; border:1px solid var(--line); background:var(--surface); color:var(--ink-soft); cursor:pointer; }
+.source-btn{ display:inline-flex; align-items:center; gap:5px; font-family:var(--font-ui); font-size:12px; padding:4px 10px; border-radius:7px; border:1px solid var(--line); background:var(--surface); color:var(--ink-soft); cursor:pointer; }
 .source-btn:hover{ background:var(--surface-soft); border-color:var(--blue); color:var(--blue); }
 .source-btn[disabled]{ opacity:.4; cursor:default; }
 
-footer{ text-align:center; color:var(--ink-faint); font-size:12.5px; margin-top:40px; padding-top:20px; border-top:1px solid var(--line); }
+footer{ text-align:center; color:var(--ink-faint); font-size:12.5px; line-height:1.8; margin-top:56px; padding-top:24px; border-top:1px solid var(--line); }
 
-/* ===== tab bar ===== */
-.tabbar{ display:flex; gap:6px; margin:22px 0 28px; border-bottom:1px solid var(--line); overflow-x:auto; }
-.tab-btn{ font-family:"Noto Serif KR",serif; font-size:15px; font-weight:600; padding:11px 16px; border:none; background:none; color:var(--ink-faint); cursor:pointer; border-bottom:3px solid transparent; margin-bottom:-1px; display:flex; align-items:center; gap:9px; white-space:nowrap; flex:none; }
-.tab-btn .tag{ font-family:"IBM Plex Mono",monospace; font-size:10px; padding:2px 6px; border-radius:5px; background:var(--surface-soft); color:var(--ink-faint); letter-spacing:.03em; }
-.tab-btn:hover{ color:var(--ink); }
-.tab-btn[aria-selected="true"]{ color:var(--tab-color,var(--ink)); border-bottom-color:var(--tab-color,var(--ink)); }
+/* ===== tab bar =====
+   화면 맨 위에 붙어 따라다닌다. 다섯 단계를 오가는 것이 이 앱의 주 동작인데,
+   스크롤을 내리면 탭이 사라져서 매번 위로 올라가야 했다.
+   .wrap 의 좌우 여백 밖까지 배경을 넓혀, 글이 탭 아래로 비쳐 지나가게 한다. */
+.tabbar{
+  position:sticky; top:0; z-index:30;
+  display:flex; gap:4px; overflow-x:auto; scrollbar-width:none;
+  margin:0 -20px 28px; padding:10px 20px;
+  background:var(--bar-bg); backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px);
+  border-bottom:1px solid var(--line);
+}
+.tabbar::-webkit-scrollbar{ display:none; }
+.tab-btn{
+  font-family:var(--font-ui); font-size:14.5px; font-weight:600;
+  padding:9px 15px; border:1px solid transparent; border-radius:999px;
+  background:none; color:var(--ink-faint); cursor:pointer;
+  display:flex; align-items:center; gap:8px; white-space:nowrap; flex:none;
+  transition:background .15s, color .15s, border-color .15s;
+}
+.tab-btn .tag{
+  font-family:var(--font-ui); font-size:11px; font-variant-numeric:tabular-nums;
+  height:19px; padding:0 8px; border-radius:999px; white-space:nowrap;
+  display:inline-flex; align-items:center; justify-content:center;
+  background:var(--surface-soft); color:var(--ink-faint); font-weight:600;
+}
+.tab-btn:hover{ color:var(--ink); background:var(--surface-soft); }
+.tab-btn[aria-selected="true"]{
+  color:var(--tab-color,var(--ink));
+  background:var(--surface); border-color:var(--line); box-shadow:var(--sh-1);
+}
+.tab-btn[aria-selected="true"] .tag{ background:var(--tab-color,var(--ink)); color:var(--surface); }
 .app-panel[hidden]{ display:none; }
+/* 탭으로 이동한 자리가 고정 탭바 아래에 숨지 않게 */
+section,.mod,.para-card{ scroll-margin-top:84px; }
 
 /* ===== 원문 읽기 ===== */
-.para-card{ border:1px solid var(--line); border-radius:12px; overflow:hidden; background:var(--surface); }
+.para-card{ border:1px solid var(--line); border-radius:var(--r-md); overflow:hidden; background:var(--surface); box-shadow:var(--sh-1); }
 .para-head{ display:flex; justify-content:space-between; align-items:center; gap:10px; padding:9px 18px; background:var(--surface-soft); border-bottom:1px solid var(--line); }
-.para-tag{ font-family:"IBM Plex Mono",monospace; font-size:11px; color:var(--blue); font-weight:700; letter-spacing:.02em; }
+.para-tag{ font-family:var(--font-ui); font-size:12px; color:var(--blue); font-weight:700; }
 .para-head-right{ display:flex; align-items:center; gap:10px; }
-.para-orig{ margin:0; padding:20px 22px; font-family:"Noto Serif KR",Georgia,serif; font-size:15px; line-height:1.95; color:var(--ink); }
+.para-orig{ margin:0; padding:22px 24px; font-family:var(--font-serif); font-size:15.5px; line-height:1.95; color:var(--ink); }
 .para-orig sub{ font-size:68%; }
 .para-trans{ padding:15px 22px 18px; background:var(--teal-soft); border-top:1px solid var(--line); }
-.para-trans .tr-label{ font-family:"IBM Plex Mono",monospace; font-size:11px; color:var(--teal); font-weight:700; letter-spacing:.06em; text-transform:uppercase; margin-bottom:6px; display:block; }
+.para-trans .tr-label{ font-family:var(--font-ui); font-size:12px; color:var(--teal); font-weight:700; margin-bottom:6px; display:block; }
 .para-trans p{ font-size:15px; color:var(--ink); line-height:1.9; margin:0; font-family:"Noto Sans KR",sans-serif; }
 .trans-toggle-row{ display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin:-6px 0 18px; }
 .trans-toggle-hint{ font-size:12.5px; color:var(--ink-soft); }
 #panel-read.hide-trans .para-trans{ display:none; }
 .para-guide{ padding:15px 22px 18px; background:var(--blue-soft); border-top:1px dashed var(--line); }
-.para-guide .g-label{ font-family:"IBM Plex Mono",monospace; font-size:11px; color:var(--blue); font-weight:700; letter-spacing:.06em; text-transform:uppercase; margin-bottom:6px; display:block; }
+.para-guide .g-label{ font-family:var(--font-ui); font-size:12px; color:var(--blue); font-weight:700; margin-bottom:6px; display:block; }
 .para-guide p{ font-size:14.5px; color:var(--ink); line-height:1.75; margin:0; }
 
-/* ===== 카드 암기 ===== */
-.card-toolbar{ display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between; margin-bottom:22px; }
+/* ===== 카드 암기 =====
+   이 앱에서 가장 오래 머무는 화면이다. 전에는 1060px 폭 한가운데 270px 짜리
+   카드가 떠 있어서 화면이 비어 보였다. 카드를 무대의 주인공 크기로 키우고,
+   숫자 뭉치(66 / 66 복습 대기 완료 0 마스터 0)는 타일로 끊어 읽히게 했다. */
+.card-toolbar{
+  display:flex; flex-wrap:wrap; gap:14px; align-items:center; justify-content:space-between;
+  margin-bottom:26px; padding:14px 16px;
+  background:var(--surface); border:1px solid var(--line); border-radius:var(--r-md); box-shadow:var(--sh-1);
+}
 .chip-row{ display:flex; flex-wrap:wrap; gap:6px; }
-.chip{ font-family:"IBM Plex Mono",monospace; font-size:12px; padding:6px 12px; border-radius:999px; border:1px solid var(--line); background:var(--surface); color:var(--ink-soft); cursor:pointer; }
-.chip[aria-pressed="true"]{ background:var(--chip-color,var(--ink)); color:var(--surface); border-color:var(--chip-color,var(--ink)); }
-.card-stats{ display:flex; gap:16px; align-items:center; font-family:"IBM Plex Mono",monospace; font-size:12.5px; color:var(--ink-faint); flex-wrap:wrap; }
-.icon-btn{ border:1px solid var(--line); background:var(--surface); border-radius:9px; padding:8px 14px; font-size:13.5px; cursor:pointer; color:var(--ink-soft); font-family:"Noto Sans KR",sans-serif; }
-.icon-btn:hover{ background:var(--surface-soft); color:var(--ink); }
+.chip{ font-family:var(--font-ui); font-size:12.5px; font-weight:500; padding:6px 13px; border-radius:999px; border:1px solid var(--line); background:var(--surface); color:var(--ink-soft); cursor:pointer; transition:background .15s,color .15s,border-color .15s; }
+.chip:hover{ background:var(--surface-soft); color:var(--ink); }
+.chip[aria-pressed="true"]{ background:var(--chip-color,var(--ink)); color:var(--surface); border-color:var(--chip-color,var(--ink)); font-weight:600; }
+.card-stats{ display:flex; gap:8px; align-items:stretch; flex-wrap:wrap; margin-left:auto; }
+#card-toolbar-extra{ display:flex; gap:8px; }
+.stat{ display:flex; flex-direction:column; gap:1px; padding:5px 12px; border-radius:var(--r-xs); background:var(--surface-soft); min-width:64px; }
+.stat .s-num{ font-family:var(--font-num); font-variant-numeric:tabular-nums; font-size:16px; font-weight:600; line-height:1.2; color:var(--ink); }
+.stat .s-lab{ font-size:11px; color:var(--ink-faint); white-space:nowrap; }
+.stat.s-due .s-num{ color:var(--orange); }
+.stat.s-done .s-num{ color:var(--teal); }
+.icon-btn{ border:1px solid var(--line); background:var(--surface); border-radius:var(--r-sm); padding:8px 14px; font-size:13.5px; cursor:pointer; color:var(--ink-soft); font-family:var(--font-ui); transition:background .15s,color .15s,border-color .15s; }
+.icon-btn:hover{ background:var(--surface-soft); color:var(--ink); border-color:var(--ink-faint); }
 
-.flash-stage{ display:flex; flex-direction:column; align-items:center; gap:20px; }
-.flash-progress-bar{ width:100%; max-width:640px; height:6px; background:var(--surface-soft); border-radius:99px; overflow:hidden; }
-.flash-progress-fill{ height:100%; background:var(--teal); width:0%; transition:width .3s; }
-.flashcard{ width:100%; max-width:640px; min-height:240px; background:var(--surface); border:1px solid var(--line); border-radius:16px; box-shadow:var(--shadow); padding:30px 30px 26px; position:relative; display:flex; flex-direction:column; gap:16px; cursor:pointer; }
-.flashcard .fc-top{ display:flex; justify-content:space-between; align-items:center; }
-.flashcard .fc-cat{ font-family:"IBM Plex Mono",monospace; font-size:11px; padding:3px 10px; border-radius:6px; font-weight:700; background:var(--cat-bg,var(--surface-soft)); color:var(--cat-color,var(--ink-soft)); }
-.flashcard .fc-prio{ font-family:"IBM Plex Mono",monospace; font-size:10px; padding:2px 8px; border-radius:5px; border:1px solid var(--line); color:var(--ink-faint); }
-.flashcard .fc-pos{ font-family:"IBM Plex Mono",monospace; font-size:11.5px; color:var(--ink-faint); }
-.flashcard .fc-q{ font-family:"Noto Serif KR",serif; font-size:21px; font-weight:600; line-height:1.55; flex:1; display:flex; align-items:center; }
-.flashcard .fc-hint{ font-size:12.5px; color:var(--ink-faint); text-align:center; }
-.flashcard .fc-a{ display:none; font-size:15.5px; color:var(--ink-soft); border-top:1px dashed var(--line); padding-top:14px; line-height:1.75; }
-.flashcard.flipped .fc-a{ display:block; }
-.flashcard.flipped .fc-q{ font-size:16.5px; color:var(--ink-faint); flex:none; }
+#panel-cards{ max-width:860px; margin:0 auto; }
+/* 카드가 들어가는 칸이 내용 폭으로 줄어들면 카드도 같이 줄어든다 */
+#flash-card-mount{ width:100%; display:flex; justify-content:center; }
+.flash-stage{ display:flex; flex-direction:column; align-items:center; gap:18px; }
+.flash-progress-bar{ width:100%; max-width:820px; height:8px; background:var(--surface-soft); border-radius:99px; overflow:hidden; }
+.flash-progress-fill{ height:100%; background:linear-gradient(90deg,var(--teal),var(--blue)); width:0%; transition:width .3s; }
+.flashcard{
+  width:100%; max-width:820px; min-height:clamp(300px,42vh,420px);
+  background:var(--surface); border:1px solid var(--line); border-radius:var(--r-xl);
+  box-shadow:var(--sh-3); padding:26px 32px 30px; position:relative;
+  display:flex; flex-direction:column; gap:18px; cursor:pointer;
+  transition:box-shadow .2s, transform .2s;
+}
+.flashcard:hover{ transform:translateY(-2px); }
+.flashcard .fc-top{ display:flex; justify-content:space-between; align-items:center; gap:10px; }
+.flashcard .fc-cat{ font-family:var(--font-ui); font-size:11.5px; padding:4px 11px; border-radius:999px; font-weight:700; background:var(--cat-bg,var(--surface-soft)); color:var(--cat-color,var(--ink-soft)); }
+.flashcard .fc-prio{ font-family:var(--font-ui); font-size:11px; padding:3px 9px; border-radius:999px; border:1px solid var(--line); color:var(--ink-faint); margin-right:auto; }
+.flashcard .fc-pos{ font-family:var(--font-num); font-variant-numeric:tabular-nums; font-size:12px; color:var(--ink-faint); }
+.flashcard .fc-q{ font-family:var(--font-serif); font-size:clamp(20px,2.4vw,27px); font-weight:600; line-height:1.5; flex:1; display:flex; align-items:center; justify-content:center; text-align:center; text-wrap:balance; padding:0 4%; }
+.flashcard .fc-hint{ font-size:13px; color:var(--ink-faint); text-align:center; padding:10px 0 2px; border-top:1px dashed var(--line); }
+.flashcard .fc-hint::before{ content:"⌨ "; opacity:.6; }
+.flashcard .fc-a{ display:none; font-size:16.5px; color:var(--ink); border-top:2px solid var(--teal); padding-top:18px; line-height:1.85; }
+.flashcard.flipped{ cursor:default; }
+.flashcard.flipped .fc-a{ display:block; animation:fc-reveal .22s ease-out; }
+@keyframes fc-reveal{ from{ opacity:0; transform:translateY(6px); } to{ opacity:1; transform:none; } }
+.flashcard.flipped .fc-q{ font-size:16.5px; color:var(--ink-faint); flex:none; font-weight:500; justify-content:flex-start; text-align:left; padding:0; }
 .flashcard.flipped .fc-hint{ display:none; }
+@media (prefers-reduced-motion: reduce){
+  .flashcard,.flashcard:hover{ transition:none; transform:none; }
+  .flashcard.flipped .fc-a{ animation:none; }
+}
 .fc-source{ margin-top:2px; }
-.flash-actions{ display:flex; gap:12px; width:100%; max-width:640px; }
-.flash-actions button{ flex:1; padding:14px; border-radius:11px; border:none; font-size:15px; font-weight:700; cursor:pointer; font-family:"Noto Sans KR",sans-serif; }
-.btn-again{ background:var(--orange-soft); color:var(--orange); }
-.btn-good{ background:var(--teal); color:var(--surface); }
-.flash-kbd{ font-size:12px; color:var(--ink-faint); text-align:center; }
-.flash-kbd kbd{ font-family:"IBM Plex Mono",monospace; background:var(--surface-soft); border:1px solid var(--line); border-radius:4px; padding:1px 6px; }
-.flash-empty{ text-align:center; padding:70px 20px; color:var(--ink-soft); max-width:640px; margin:0 auto; }
-.flash-empty h3{ color:var(--teal); font-size:19px; margin-bottom:8px; }
+.flash-actions{ display:flex; gap:12px; width:100%; max-width:820px; }
+.flash-actions button{ flex:1; padding:16px; border-radius:var(--r-md); border:1px solid transparent; font-size:16px; font-weight:700; cursor:pointer; font-family:var(--font-ui); transition:filter .15s; }
+.flash-actions button:hover{ filter:brightness(.97); }
+.btn-again{ background:var(--orange-soft); color:var(--orange); border-color:var(--orange) !important; }
+.btn-good{ background:var(--teal); color:#fff; box-shadow:var(--sh-2); }
+.flash-kbd{ font-size:12.5px; color:var(--ink-faint); text-align:center; }
+.flash-kbd kbd{ font-family:var(--font-num); font-size:11.5px; background:var(--surface); border:1px solid var(--line); border-bottom-width:2px; border-radius:5px; padding:1px 7px; color:var(--ink-soft); }
+.flash-empty{ text-align:center; padding:70px 24px; color:var(--ink-soft); max-width:560px; margin:0 auto; background:var(--surface); border:1px solid var(--line); border-radius:var(--r-lg); box-shadow:var(--sh-1); }
+.flash-empty h3{ color:var(--teal); font-size:20px; margin-bottom:8px; }
 
 /* 자기 설명 입력 (§7.4) */
-.self-explain{ width:100%; max-width:640px; display:flex; flex-direction:column; gap:8px; }
-.self-explain textarea{ width:100%; min-height:74px; resize:vertical; border:1px solid var(--line); border-radius:10px; padding:10px 13px; font-family:"Noto Sans KR",sans-serif; font-size:13.5px; color:var(--ink); background:var(--surface); }
-.self-explain .se-label{ font-family:"IBM Plex Mono",monospace; font-size:11px; color:var(--ink-faint); letter-spacing:.04em; }
+.self-explain{ width:100%; max-width:820px; display:flex; flex-direction:column; gap:8px; }
+.self-explain textarea{ width:100%; min-height:80px; resize:vertical; border:1px solid var(--line); border-radius:var(--r-sm); padding:12px 14px; font-family:var(--font-ui); font-size:14px; line-height:1.7; color:var(--ink); background:var(--surface); }
+.self-explain textarea:focus{ border-color:var(--blue); }
+.self-explain .se-label{ font-family:var(--font-ui); font-size:12px; color:var(--ink-faint); }
 .self-explain .se-compare{ display:none; grid-template-columns:1fr 1fr; gap:10px; }
 .self-explain .se-compare.show{ display:grid; }
-.self-explain .se-col{ border:1px solid var(--line); border-radius:9px; padding:10px 12px; font-size:13px; background:var(--surface-soft); }
-.self-explain .se-col b{ display:block; font-size:11px; color:var(--ink-faint); margin-bottom:4px; font-family:"IBM Plex Mono",monospace; }
+.self-explain .se-col{ border:1px solid var(--line); border-radius:var(--r-sm); padding:12px 14px; font-size:13.5px; background:var(--surface-soft); }
+.self-explain .se-col b{ display:block; font-size:11.5px; color:var(--ink-faint); margin-bottom:4px; font-family:var(--font-ui); }
 
 /* ===== 발표/시험 리허설(output) ===== */
-.tp-toolbar{ display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:14px; margin-bottom:18px; padding:16px 20px; background:var(--surface); border:1px solid var(--line); border-radius:12px; box-shadow:var(--shadow); }
+.tp-toolbar{ display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:14px; margin-bottom:20px; padding:16px 20px; background:var(--surface); border:1px solid var(--line); border-radius:var(--r-md); box-shadow:var(--sh-1); }
 .tp-timer{ display:flex; align-items:baseline; gap:9px; }
-.tp-clock{ font-family:"IBM Plex Mono",monospace; font-size:30px; font-weight:600; color:var(--orange); font-variant-numeric:tabular-nums; }
-.tp-target{ font-family:"IBM Plex Mono",monospace; font-size:13px; color:var(--ink-faint); }
+.tp-clock{ font-family:var(--font-num); font-size:34px; font-weight:600; color:var(--orange); font-variant-numeric:tabular-nums; }
+.tp-target{ font-family:var(--font-ui); font-size:13px; color:var(--ink-faint); font-variant-numeric:tabular-nums; }
 .tp-controls{ display:flex; gap:12px; flex-wrap:wrap; align-items:center; }
-.tp-toggle{ display:flex; align-items:center; gap:6px; font-size:12.5px; color:var(--ink-soft); cursor:pointer; font-family:"IBM Plex Mono",monospace; }
+.tp-toggle{ display:flex; align-items:center; gap:7px; font-size:13px; color:var(--ink-soft); cursor:pointer; font-family:var(--font-ui); }
 .tp-dots{ display:flex; gap:7px; justify-content:center; margin-bottom:20px; flex-wrap:wrap; }
 .tp-dot{ width:34px; height:7px; border-radius:99px; background:var(--surface-soft); border:1px solid var(--line); cursor:pointer; padding:0; }
 .tp-dot[aria-current="true"]{ background:var(--orange); border-color:var(--orange); }
 .tp-dot.pace-good{ background:var(--teal); border-color:var(--teal); }
 .tp-dot.pace-late{ background:var(--orange-soft); border-color:var(--orange); }
-.tp-stage{ background:var(--surface); border:1px solid var(--line); border-radius:16px; box-shadow:var(--shadow); padding:40px 44px; min-height:300px; display:flex; flex-direction:column; gap:18px; justify-content:center; }
-.tp-stage .tp-time-label{ font-family:"IBM Plex Mono",monospace; font-size:13px; color:var(--orange); font-weight:700; }
+.tp-stage{ background:var(--surface); border:1px solid var(--line); border-radius:var(--r-xl); box-shadow:var(--sh-3); padding:44px 48px; min-height:340px; display:flex; flex-direction:column; gap:18px; justify-content:center; }
+.tp-stage .tp-time-label{ font-family:var(--font-ui); font-size:13px; color:var(--orange); font-weight:700; font-variant-numeric:tabular-nums; }
 .tp-stage .tp-title{ font-family:"Noto Serif KR",serif; font-size:23px; font-weight:700; color:var(--ink); }
 .tp-stage .tp-script{ font-size:19px; line-height:1.9; color:var(--ink); }
 .tp-stage .tp-script.big{ font-size:24px; line-height:1.95; }
@@ -245,7 +335,7 @@ footer{ text-align:center; color:var(--ink-faint); font-size:12.5px; margin-top:
 .tp-stage .tp-kw.big li{ font-size:27px; }
 .tp-stage .tp-note{ margin-top:6px; }
 .tp-nav{ display:flex; align-items:center; justify-content:center; gap:18px; margin-top:20px; }
-.tp-pos{ font-family:"IBM Plex Mono",monospace; font-size:13px; color:var(--ink-faint); }
+.tp-pos{ font-family:var(--font-ui); font-size:13px; color:var(--ink-faint); font-variant-numeric:tabular-nums; }
 
 /* ===== 학습법(guide) 탭 ===== */
 .guide-wrap{ max-width:900px; margin:0 auto; }
@@ -255,19 +345,20 @@ footer{ text-align:center; color:var(--ink-faint); font-size:12.5px; margin-top:
 .guide-progress{ display:flex; align-items:center; gap:12px; margin:18px 0 28px; }
 .guide-progress .progress-bar{ flex:1; height:8px; border-radius:5px; background:var(--surface-soft); overflow:hidden; }
 .guide-progress .progress-fill{ height:100%; background:var(--ink); border-radius:5px; width:0%; transition:width .25s ease; }
-.guide-progress .progress-label{ font-family:"IBM Plex Mono",monospace; font-size:12.5px; color:var(--ink-soft); white-space:nowrap; }
-.guide-step{ border:1px solid var(--line); border-radius:14px; padding:20px 22px; margin-bottom:16px; background:var(--surface); }
+.guide-progress .progress-label{ font-family:var(--font-ui); font-size:13px; color:var(--ink-soft); white-space:nowrap; font-variant-numeric:tabular-nums; }
+.guide-step{ border:1px solid var(--line); border-radius:var(--r-md); padding:20px 22px; margin-bottom:14px; background:var(--surface); box-shadow:var(--sh-1); transition:box-shadow .2s; }
+.guide-step:hover{ box-shadow:var(--sh-2); }
 .guide-step.gs-done{ background:var(--surface-soft); opacity:.72; }
 .guide-step-head{ display:flex; align-items:center; gap:12px; margin-bottom:10px; }
-.guide-step-head .gs-num{ width:30px; height:30px; border-radius:50%; background:var(--ink); color:var(--surface); display:flex; align-items:center; justify-content:center; font-family:"IBM Plex Mono",monospace; font-weight:700; font-size:13.5px; flex:none; }
+.guide-step-head .gs-num{ width:30px; height:30px; border-radius:50%; background:var(--ink); color:var(--bg); display:flex; align-items:center; justify-content:center; font-family:"IBM Plex Mono",monospace; font-weight:700; font-size:13.5px; flex:none; }
 .guide-step-head h3{ margin:0; font-size:16.5px; font-weight:700; color:var(--ink); flex:1; }
-.guide-time{ font-family:"IBM Plex Mono",monospace; font-size:11px; color:var(--ink-soft); background:var(--surface-soft); border:1px solid var(--line); padding:3px 9px; border-radius:20px; white-space:nowrap; flex:none; }
+.guide-time{ font-family:var(--font-ui); font-size:12px; color:var(--ink-soft); background:var(--surface-soft); border:1px solid var(--line); padding:3px 10px; border-radius:999px; white-space:nowrap; flex:none; font-variant-numeric:tabular-nums; }
 .guide-step p{ font-size:14.5px; line-height:1.8; color:var(--ink); margin:0 0 13px; }
 .guide-step p b{ color:var(--ink); }
 .guide-links{ display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px; }
 .goto-link{ font-family:"Noto Sans KR",sans-serif; font-size:13px; padding:7px 13px; border-radius:9px; border:1px solid var(--line); background:var(--surface-soft); color:var(--ink); cursor:pointer; }
 .goto-link:hover{ background:var(--blue-soft); border-color:var(--blue); color:var(--blue); }
-.guide-step-head label.chk{ display:flex; align-items:center; gap:6px; font-size:12px; color:var(--ink-faint); font-family:"IBM Plex Mono",monospace; cursor:pointer; user-select:none; flex:none; }
+.guide-step-head label.chk{ display:flex; align-items:center; gap:6px; font-size:12.5px; color:var(--ink-faint); font-family:var(--font-ui); cursor:pointer; user-select:none; flex:none; }
 
 /* 취약 지점 집계 (§7.5) */
 .weak-box{ display:flex; flex-direction:column; gap:8px; margin-bottom:26px; }
@@ -279,7 +370,7 @@ footer{ text-align:center; color:var(--ink-faint); font-size:12.5px; margin-top:
 .picker-card{ display:block; width:100%; text-align:left; text-decoration:none; padding:18px 20px; border:1px solid var(--line); border-radius:12px; background:var(--surface); box-shadow:var(--shadow); cursor:pointer; font-family:inherit; }
 .picker-card .picker-title{ font-family:"Noto Serif KR",serif; font-size:19px; font-weight:700; color:var(--ink); margin:4px 0; }
 .picker-card .picker-sub{ font-size:13px; color:var(--ink-soft); }
-.local-badge{ font-family:"IBM Plex Mono",monospace; font-size:10.5px; padding:2px 8px; border-radius:999px; background:var(--teal-soft); color:var(--teal); font-weight:700; letter-spacing:.02em; margin-left:6px; }
+.local-badge{ font-family:var(--font-ui); font-size:11px; padding:2px 9px; border-radius:999px; background:var(--teal-soft); color:var(--teal); font-weight:700; margin-left:6px; }
 .picker-card-new{ border-style:dashed; border-color:var(--ink-faint); background:var(--surface-soft); display:flex; flex-direction:column; align-items:flex-start; box-shadow:none; }
 .picker-card-new:hover{ border-color:var(--blue); background:var(--blue-soft); }
 .picker-new-plus{ font-family:"IBM Plex Mono",monospace; font-size:22px; font-weight:700; color:var(--blue); line-height:1; margin-bottom:6px; }
@@ -306,7 +397,7 @@ footer{ text-align:center; color:var(--ink-faint); font-size:12.5px; margin-top:
 .section-note{ font-size:13px; color:var(--ink-soft); margin-bottom:12px; }
 .picker-filter{ margin-left:auto; font-family:inherit; font-size:13px; padding:6px 10px; border:1px solid var(--line); border-radius:8px; background:var(--surface); color:var(--ink); min-width:180px; }
 .picker-empty{ font-size:13.5px; color:var(--ink-soft); padding:18px 20px; border:1px dashed var(--line); border-radius:12px; background:var(--surface-soft); }
-.picker-facts{ font-family:"IBM Plex Mono",monospace; font-size:11.5px; color:var(--ink-faint); margin-top:8px; }
+.picker-facts{ font-family:var(--font-ui); font-size:12px; color:var(--ink-faint); margin-top:8px; font-variant-numeric:tabular-nums; }
 /* 카드 높이가 제각각이어도 "공부하러 가기" 는 아래에 가지런히 놓는다 */
 .picker-go{ display:inline-block; margin-top:auto; padding-top:12px; font-size:13px; font-weight:600; color:var(--blue); }
 .picker-card:hover .picker-go{ text-decoration:underline; }
@@ -322,7 +413,7 @@ footer{ text-align:center; color:var(--ink-faint); font-size:12.5px; margin-top:
 
 /* ===== 새 자료로 만들기 모달 (ingest-ui.js) ===== */
 .ingest-backdrop{ position:fixed; inset:0; background:rgba(16,23,20,.55); display:flex; align-items:center; justify-content:center; padding:20px; z-index:1000; }
-.ingest-modal{ width:100%; max-width:560px; max-height:calc(100vh - 40px); overflow-y:auto; background:var(--surface); border-radius:16px; box-shadow:var(--shadow); display:flex; flex-direction:column; }
+.ingest-modal{ width:100%; max-width:560px; max-height:calc(100vh - 40px); overflow-y:auto; background:var(--surface); border:1px solid var(--line); border-radius:var(--r-lg); box-shadow:var(--sh-3); display:flex; flex-direction:column; }
 .ing-loading{ padding:40px; text-align:center; color:var(--ink-soft); }
 .ingest-head{ display:flex; align-items:center; justify-content:space-between; gap:12px; padding:20px 22px; border-bottom:1px solid var(--line); position:sticky; top:0; background:var(--surface); border-radius:16px 16px 0 0; }
 .ingest-head h2{ font-size:18px; margin:0; }
@@ -332,24 +423,41 @@ footer{ text-align:center; color:var(--ink-faint); font-size:12.5px; margin-top:
 .ing-field{ display:flex; flex-direction:column; gap:6px; font-size:13.5px; color:var(--ink); }
 .ing-field span{ font-weight:600; }
 .ing-optional{ font-weight:400; color:var(--ink-faint); font-size:12px; }
-.ing-field input[type="text"],.ing-field input[type="password"],.ing-field input[type="date"],.ing-field input[type="file"],.ing-field select{
-  border:1px solid var(--line); border-radius:9px; padding:9px 12px; font-size:13.5px; font-family:inherit; background:var(--surface); color:var(--ink);
+.ing-field input[type="text"],.ing-field input[type="password"],.ing-field input[type="date"],.ing-field select{
+  border:1px solid var(--line); border-radius:var(--r-sm); padding:10px 12px; font-size:13.5px; font-family:inherit; background:var(--surface); color:var(--ink);
+  transition:border-color .15s, box-shadow .15s;
+}
+.ing-field input[type="text"]:focus,.ing-field input[type="password"]:focus,.ing-field input[type="date"]:focus,.ing-field select:focus{
+  outline:none; border-color:var(--teal); box-shadow:0 0 0 3px var(--teal-soft);
+}
+/* 파일 입력은 브라우저 기본 모양이 이 화면에서 가장 허름한 부분이었다.
+   점선 상자로 감싸 "여기에 올린다"는 게 보이게 한다. */
+.ing-field input[type="file"]{
+  border:1.5px dashed var(--line); border-radius:var(--r-md); padding:16px 14px;
+  font-size:13px; font-family:var(--font-ui); background:var(--surface-soft); color:var(--ink-soft);
+  cursor:pointer; transition:border-color .15s, background .15s;
+}
+.ing-field input[type="file"]:hover{ border-color:var(--teal); background:var(--teal-soft); }
+.ing-field input[type="file"]::file-selector-button{
+  border:1px solid var(--line); border-radius:999px; padding:6px 14px; margin-right:12px;
+  font-size:12.5px; font-weight:600; font-family:var(--font-ui);
+  background:var(--surface); color:var(--ink); cursor:pointer;
 }
 .ing-hint{ font-size:12px; color:var(--ink-faint); margin:0; line-height:1.6; }
 .ing-row{ display:flex; gap:14px; flex-wrap:wrap; }
 .ing-row .ing-inline{ flex:1; min-width:160px; }
-.ing-adv summary{ cursor:pointer; font-size:13px; color:var(--ink-soft); font-family:"IBM Plex Mono",monospace; }
+.ing-adv summary{ cursor:pointer; font-size:13px; color:var(--ink-soft); font-family:var(--font-ui); }
 .ing-adv{ border-top:1px dashed var(--line); padding-top:10px; }
 .ing-adv .ing-field{ margin-top:10px; }
 .ing-progress{ display:flex; flex-direction:column; gap:6px; max-height:180px; overflow-y:auto; background:var(--surface-soft); border-radius:10px; padding:12px 14px; }
-.ing-step{ display:flex; align-items:center; gap:8px; font-size:12.5px; color:var(--ink-soft); font-family:"IBM Plex Mono",monospace; }
+.ing-step{ display:flex; align-items:center; gap:8px; font-size:13px; color:var(--ink-soft); font-family:var(--font-ui); }
 .ing-dot{ width:6px; height:6px; border-radius:50%; background:var(--teal); flex:none; }
 .ing-error{ background:var(--red-soft); color:var(--red); border-left:3px solid var(--red); border-radius:8px; padding:10px 13px; font-size:13px; }
 .ingest-foot{ display:flex; justify-content:flex-end; gap:10px; padding:16px 22px; border-top:1px solid var(--line); position:sticky; bottom:0; background:var(--surface); border-radius:0 0 16px 16px; }
-.btn-ghost,.btn-primary{ padding:10px 18px; border-radius:10px; font-size:14px; font-weight:600; cursor:pointer; font-family:"Noto Sans KR",sans-serif; border:1px solid var(--line); }
+.btn-ghost,.btn-primary{ padding:10px 20px; border-radius:var(--r-sm); font-size:14px; font-weight:600; cursor:pointer; font-family:var(--font-ui); border:1px solid var(--line); transition:background .15s,opacity .15s,box-shadow .15s; }
 .btn-ghost{ background:var(--surface); color:var(--ink-soft); }
 .btn-ghost:hover{ background:var(--surface-soft); }
-.btn-primary{ background:var(--ink); color:var(--surface); border-color:var(--ink); }
+.btn-primary{ background:var(--ink); color:var(--surface); border-color:var(--ink); box-shadow:var(--sh-1); }
 .btn-primary:hover{ opacity:.9; }
 .btn-ghost:disabled,.btn-primary:disabled,.ing-field input:disabled,.ing-field select:disabled{ opacity:.5; cursor:not-allowed; }
 
@@ -371,6 +479,18 @@ footer{ text-align:center; color:var(--ink-faint); font-size:12.5px; margin-top:
   .tp-stage{ padding:28px 22px; }
   .tp-stage .tp-script,.tp-stage .tp-kw li{ font-size:17px; }
   .tp-clock{ font-size:24px; }
+
+  /* 좁은 화면에서 카드 툴바가 뒤엉키던 문제. 가로로 접히면 숫자 타일이
+     필터 칩 사이에 끼어들어 "66/66" 이 어디에 걸린 숫자인지 알 수 없었다.
+     한 줄씩 끊고, 숫자 타일은 가로폭을 나눠 가지게 한다. */
+  .card-toolbar{ flex-direction:column; align-items:stretch; gap:10px; padding:12px; }
+  .card-toolbar .chip-row{ order:1; }
+  .card-stats{ order:2; margin-left:0; flex-wrap:nowrap; }
+  .card-stats .stat{ flex:1; min-width:0; align-items:center; text-align:center; }
+  #card-toolbar-extra{ order:3; }
+  #card-toolbar-extra .icon-btn{ flex:1; }
+  .flashcard{ min-height:clamp(240px,52vh,380px); padding:20px 18px; }
+  .flashcard .fc-q{ padding:0; }
 }
 
 /* ── 연습문제 블록 (problemSet) ──────────────────────────────
@@ -379,9 +499,9 @@ footer{ text-align:center; color:var(--ink-faint); font-size:12.5px; margin-top:
 .prob-set{ display:flex; flex-direction:column; gap:14px; }
 .prob-card{ border:1px solid var(--line); border-radius:12px; padding:16px 18px; background:var(--surface); }
 .prob-head{ display:flex; align-items:center; gap:8px; margin-bottom:8px; flex-wrap:wrap; }
-.prob-n{ font-family:"IBM Plex Mono",monospace; font-size:12px; font-weight:700; letter-spacing:.04em;
+.prob-n{ font-family:var(--font-ui); font-size:12.5px; font-weight:700;
          color:var(--teal); text-transform:uppercase; }
-.prob-flag{ font-family:"IBM Plex Mono",monospace; font-size:10.5px; font-weight:700; padding:2px 8px;
+.prob-flag{ font-family:var(--font-ui); font-size:11px; font-weight:700; padding:2px 9px;
             border-radius:999px; background:var(--orange-soft); color:var(--orange); cursor:help; }
 .prob-q{ font-size:15px; line-height:1.72; color:var(--ink); }
 .prob-given{ margin-top:8px; padding:8px 12px; border-left:3px solid var(--line);

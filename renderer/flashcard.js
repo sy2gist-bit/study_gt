@@ -208,10 +208,16 @@
       return this.states[id].state === FSRS.State.Review && this.states[id].reps >= 2;
     }, this).length;
 
+    // 숫자와 이름을 한 줄에 붙여 쓰면 "66 / 66 복습 대기 완료 0 마스터 0" 처럼
+    // 한 덩어리로 읽힌다. 타일로 끊고 숫자를 위로 올려 한눈에 들어오게 한다.
+    function tile(cls, num, label) {
+      return '<span class="stat ' + cls + '"><span class="s-num">' + num + '</span>' +
+        '<span class="s-lab">' + label + "</span></span>";
+    }
     stats.innerHTML =
-      '<span>' + this.queue.length + ' / ' + total + ' 복습 대기</span>' +
-      '<span>완료 ' + (total - this.queue.length) + '</span>' +
-      '<span>마스터 ' + masteredCount + '</span>';
+      tile("s-due", this.queue.length + " / " + total, "복습 대기") +
+      tile("s-done", total - this.queue.length, "완료") +
+      tile("", masteredCount, "마스터");
 
     var toolbarExtra = this.root.querySelector("#card-toolbar-extra");
     if (!toolbarExtra) {
