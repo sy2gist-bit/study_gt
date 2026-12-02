@@ -55,6 +55,15 @@ python -m http.server 8000      # Windows 는 py -m http.server 8000
 > Windows 에서 `python3` 는 Microsoft Store 별칭 스텁인 경우가 많아 아무것도 안 하고
 > 끝납니다(`exit 9009`). `py` 나 `python` 을 쓰거나, 파이썬이 없으면 PowerShell 의
 > `System.Net.HttpListener` 로 간단한 정적 서버를 띄우면 됩니다.
+> node 가 있으면 `npx --yes http-server -p 8000` 도 됩니다.
+
+고치고 나서 올리기 전에는 점검을 돌립니다 (node 만 있으면 됩니다):
+
+```bash
+node tools/check.js         # 문법 · 제어 문자 혼입 · content↔adapter 참조 · 학습법 링크
+node tools/test-ingest.js   # 생성 5단계의 재시도 · 기본값 · 이어서 만들기
+node tools/test-prompts.js  # 분량 목표와 자가 점검의 눈금
+```
 
 **정적 사이트판은 클로드ai 계정도 백엔드 서버도 필요 없습니다** — 로컬 웹서버나 아무
 정적 호스팅이면 됩니다. (아티팩트판은 반대로 Claude 런타임 안에서만 온전히 돌아갑니다.)
@@ -132,6 +141,15 @@ API 키 입력란 자체가 없습니다(`artifact/` 전체에 `apiKey` 문자�
   변환해 보내므로 따로 처리할 필요가 없습니다. 단, 손글씨나 저화질 사진은 인식률이
   떨어질 수 있습니다. 또 이 경로는 `requestAnimationFrame` 에 의존해서, 추출 중에 다른
   탭으로 전환하면 멈췄다가 돌아와야 재개됩니다.
+- **중간에 끊겨도 처음부터 다시 하지 않습니다** (아티팩트판). 단계가 끝날 때마다
+  초안이 내 비공개 영역에 저장되어, 사용 한도에 걸리거나 창을 닫아도 다음에
+  모달을 열면 "이어서 만들기"가 뜹니다. 끝난 단계는 건너뜁니다. 단, 자료가 아주
+  커서 초안이 문서 한도(240KB)를 넘으면 저장을 건너뛰고 그 사실을 화면에 알립니다.
+- **공부는 모델을 부르지 않습니다.** 읽기·학습자료·카드·리허설은 전부 이미 만들어진
+  JSON 을 보여줄 뿐입니다. 그래서 사용 한도에 걸린 동안에도 이미 가진 자료는
+  그대로 공부할 수 있습니다. 선택 화면의 **⬇** 로 자료를 `.studyguide.json`
+  한 파일로 내려받아 두면, 다른 브라우저·다른 기기·계정 없이도 "파일에서
+  가져오기"로 열어 공부할 수 있습니다.
 
 ## 온라인에 올리기 (배포)
 
@@ -161,7 +179,7 @@ https://app.netlify.com/drop 에 `study-guide-template` **폴더째로** 드래�
 | 게시 경로 | 원본 |
 |---|---|
 | `index.html`, `runtime.js`, `storage-db.js`, `progress-db.js`, `ingest-sample.js`, `ingest-ui-art.js`, `boot.js` | `artifact/` 의 같은 이름 |
-| `style.css`, `blocks.js`, `flashcard.js`, `output.js`, `render.js`, `pdf-range.js`, `pdf-range-ui.js` | `renderer/` 의 같은 이름 |
+| `style.css`, `blocks.js`, `flashcard.js`, `output.js`, `render.js`, `portable.js`, `ingest-prompts.js`, `pdf-range.js`, `pdf-range-ui.js` | `renderer/` 의 같은 이름 |
 | `content/*.json`, `adapters/*.json` | 저장소의 같은 경로 |
 | `vendor/fsrs.bundle.js`, `vendor/pdfjs/pdf.min.mjs` | `renderer/vendor/` 의 같은 경로 |
 | `vendor/pdfjs/pdf-init.mjs` | **`artifact/pdf-init.mjs`** (renderer 것이 아님) |
@@ -192,6 +210,8 @@ study-guide-template/
     storage.js               IndexedDB 레이어 — 콘텐츠/어댑터/API 키 저장 ← 정적 사이트판 전용
     ingest.js                 파일 추출 + Anthropic API 생성 파이프라인 ← 정적 사이트판 전용
     ingest-ui.js               "새 자료로 만들기" 모달 (API 키 입력란 있음) ← 정적 사이트판 전용
+    portable.js                자료를 .studyguide.json 한 파일로 내보내기/들여오기 — 두 판 공용
+    ingest-prompts.js           생성 프롬프트와 분량 목표 · 생성 후 자가 점검 — 두 판 공용
     pdf-range.js                PDF 북마크에서 챕터 읽기 + 쪽 범위 문자열 파싱 — 두 판 공용
     pdf-range-ui.js              그 고르기 UI. 스타일을 직접 주입한다(style.css 는 과목 중립이라 안 건드림)
     vendor/fsrs.bundle.js      ts-fsrs v5.4.2 (MIT) 공식 빌드를 그대로 복사 — 직접 구현 안 함
@@ -218,6 +238,10 @@ study-guide-template/
     perca-ceas.json         PERCA-CEAS(2026) — 원본 아티팩트를 손실 없이 옮긴 것 (수용 테스트 B)
     sci-m2-state-change.json  중2 과학 '물질의 상태 변화' 샘플 콘텐츠 (수용 테스트 C)
     perca-cantrell-1982.json  PERCA 원조 논문(1982) — study-guide-content 스킬로 생성
+  tools/                 올리기 전에 돌리는 점검 (node 필요, 설치 의존성 없음)
+    check.js              ① 모든 .js 문법 ② 제어 문자·U+FFFD 혼입 ③ content↔adapter 참조
+    test-ingest.js        모형 모델로 생성 5단계를 돌려 재시도·기본값·이어서 만들기를 확인
+    test-prompts.js       분량 목표가 손으로 만든 콘텐츠의 실제 밀도와 맞는지 확인
   .claude/skills/study-guide-content/
                          자료를 이 저장소의 콘텐츠 JSON 으로 바꾸는 스킬.
                          references/ 에 스키마·블록 타입·어댑터 규칙,
@@ -295,6 +319,73 @@ study-guide-template/
   항목 3개"로 노출합니다.
 
 ## 수정 이력
+
+### 2026-12-02 (2) — 생성 품질을 손으로 만든 수준에 맞추기
+
+**문제.** 생성된 결과가 손으로 만든 `content/perca-ceas.json` 보다 한참 얇았다.
+프롬프트가 "분량에 비례해서", "그림·표에 공을 들여" 처럼 **말로만** 지시했기
+때문이다. 모델은 그런 지시에는 늘 적게 만든다. 게다가 정적 사이트판과
+아티팩트판이 프롬프트를 각자 들고 있어서, 한쪽에만 들어간 지침도 있었다.
+
+- **프롬프트를 한 곳으로** (`renderer/ingest-prompts.js`, 두 판 공용). 양쪽이
+  같은 글을 쓰므로 품질이 갈라지지 않는다.
+- **분량을 숫자로 지시.** 손으로 만든 콘텐츠를 세어 밀도를 뽑았다 —
+  **문단 1개당 블록 약 3개, 카드 약 2장, 문단 4~5개당 도식 1개**, 모듈은
+  `4 + 문단수/4`. `planOf()` 가 이 식으로 목표치를 계산해 프롬프트에 박아 넣는다.
+  (30문단 → 모듈 12 · 블록 90 · 도식 7 · 카드 60. 실제 손으로 만든 것은
+  12 · 94 · 7 · 66.)
+- **모듈 뼈대를 지정.** 왜 배우는가 → 핵심 원리(도식 필수) → 3~4막 스토리라인 →
+  외울 숫자표 → 수식 → 용어집 → 그림 해설 → 강점·한계 → 예상질문 → 심화질문 →
+  (발표면) 발표 뼈대 / (시험이면) 함정. 자료에 없는 항목은 건너뛴다.
+  "prose 와 list 만으로 채운 모듈은 실패작"이라고 명시했다.
+- **도식 그리는 법을 구체화.** `currentColor` 기본, `role="img"` + `aria-label`,
+  `<defs><marker>` 화살표, viewBox 680~720 · 글자 11.5~17, 캡션은 이름이 아니라
+  **알아야 할 것 한 문장**. 전부 `perca-ceas.json` 의 도식 7개에서 뽑은 규칙이다.
+- **수식·표·문체 규칙.** 수식 `num` 은 "Eq.(2) — 사슬길이 CL 산출" 처럼 번호와
+  이름을 함께, `meaning` 은 필수. 숫자표는 `구분/항목/값` 3열에 `&nbsp;` 단위.
+  콜아웃은 `<b>라벨 —</b>` 으로 열고, 설계 선택에는 트레이드오프를 반드시 적는다.
+- **생성 후 자가 점검** (`review()`). 모델을 한 번 더 부르지 않고 결과를 세어
+  "도식 2개 (권장 7개)", "'원문 보기'가 안 뜨는 카드 9장" 처럼 알려준다.
+  손으로 만든 콘텐츠 2개는 잔소리 없이 통과하도록 눈금을 맞췄다.
+- **잘린 응답 대응.** 분량 목표를 올리면 길이 초과로 JSON 이 중간에 끊기는 일이
+  늘어난다. 되묻는 문구에 "잘린 것이라면 SVG 장식을 덜고 끝까지 닫힌 JSON 을
+  내라"는 안내를 넣었다.
+- **스킬도 같이 갱신** (`.claude/skills/study-guide-content/`). 밀도 표, 모듈
+  뼈대, 도식 규칙(`currentColor`·`aria-label`·`marker`), 문체 지침을 넣었다.
+  스킬로 손수 만들 때와 앱이 자동으로 만들 때가 같은 기준을 쓴다.
+- **`check.js` 에 학습법 링크 검사 추가.** `anchor` 가 가리키는 대상은 탭마다
+  다르다(study→모듈 id, read→섹션 id). 한 목록으로만 보면 멀쩡한 링크를 잡는다.
+
+### 2026-12-02 — 생성이 끊겨도 살아남게 + 선택 화면 정리
+
+**문제.** 생성은 모델을 5번 연달아 부른다. 한 번만 삐끗해도 전부 날아갔다
+(한 번당 10%만 실패해도 완주 확률은 60% 아래다). 아티팩트판에는 재시도가
+아예 없었다.
+
+- **재시도와 기본값** (`artifact/ingest-sample.js`). JSON 이 아닌 응답은 "JSON만"
+  이라고 되물어 최대 2회, 요청 제한은 기다렸다 최대 2회, 일시 오류는 1회 다시
+  시도한다. 2단계(과목 설정)와 5단계(학습법·리허설)가 끝내 실패해도 기본값으로
+  채워, 앞서 만든 모듈과 카드는 건진다. `sample.json` 대신 `sample()` 로 받아
+  실패했을 때 원문을 쥐고 되물을 수 있게 했다.
+- **단계마다 중간 저장 + 이어서 만들기.** 1·2·3·4단계가 끝날 때마다 초안을
+  비공개 영역(`data/users/<나>/store/drafts/`)에 적어 둔다. 사용 한도에 걸려
+  멈춰도 다음에 모달을 열면 "이어서 만들기"가 뜨고, 끝난 단계는 건너뛴다.
+- **어댑터를 먼저 저장.** 콘텐츠만 저장되고 어댑터가 빠지면 그 자료는 열리지
+  않는다. 순서를 뒤집었다.
+- **내보내기·가져오기** (`renderer/portable.js`, 두 판 공용). 자료 하나를
+  content+adapter 묶음 `.studyguide.json` 한 파일로 내려받고 다시 들여온다.
+  파일만 있으면 사용 한도·인터넷·계정과 무관하게 공부할 수 있다.
+- **선택 화면 개편** (`renderer/render.js`). 화면 순서를 할 일 순서에 맞췄다:
+  무엇을 하는 곳인지 → 시작하는 두 가지 방법(만들기·가져오기) → 내 자료 →
+  예시. 카드에 "학습자료 N개 · 카드 N장 · 약 N분"과 "공부하러 가기 →"를 넣고,
+  자료가 없을 때의 안내와 7개를 넘을 때의 찾기 칸을 추가했다.
+- **문구 정정.** "클로드ai 없이도 동작합니다" 는 사실이 아니었다(정적 사이트판은
+  API 키가 필요하다). 판에 따라 다르게 적는다.
+- **점검 도구** (`tools/`). `node tools/check.js` 는 문법·제어 문자·상호 참조를
+  본다. 제어 문자 점검은 실제로 두 번 났던 사고(정규식에 `\u0000` 대신 진짜
+  제어 바이트를 써 넣어 아티팩트 업로드가 거부됨)를 잡기 위한 것이다.
+  `node tools/test-ingest.js` 는 모형 모델로 위의 재시도·기본값·이어서 만들기를
+  전부 확인한다.
 
 ### 2026-11-27 — Claude 계정만으로 쓰는 공유판 + 책 PDF 범위 선택
 
