@@ -53,7 +53,11 @@ const REPLY = [
   JSON.stringify({ choice: "new", adapter: { id: "mock-sub", label: "모형", moduleCategories: [{ id: "core", label: "핵심", color: "teal" }] } }),
   JSON.stringify({ modules: [{ id: "m1", category: "core", title: "모듈", blocks: [] }] }),
   JSON.stringify({ cards: [{ id: "c1", front: "앞", back: "뒤", conceptId: "m1" }] }),
-  JSON.stringify({ meta: { title: "모형 자료", eyebrow: "테스트", subtitle: "s", sourceRef: "f.pdf", oneLiner: "o", pills: [], estimatedMinutes: 30 }, guide: { headline: "h", intro: "i", steps: [], closingCallout: "c" }, output: { title: "t", targetMinutes: 10, segments: [] } })
+  JSON.stringify({ meta: { title: "모형 자료", eyebrow: "테스트", subtitle: "s", sourceRef: "f.pdf", oneLiner: "o", pills: [], estimatedMinutes: 30 }, guide: { headline: "h", intro: "i", steps: [], closingCallout: "c" }, output: { title: "t", targetMinutes: 10, segments: [] } }),
+  // 5 — 연습문제. 파이프라인에서는 모듈 다음에 오지만, 기존 시나리오의 단계
+  //     번호를 밀지 않으려고 배열 맨 뒤에 둔다. stageOf 는 순서가 아니라
+  //     system 문구로 찾으므로 위치는 상관없다.
+  JSON.stringify({ problems: [{ n: "1.2", question: "문제", given: null, hint: "방향", steps: ["① 식"], answer: "42 m", source: "textbook" }] })
 ];
 
 // 어느 단계인지는 호출 순서가 아니라 system 문구로 알아낸다 — 단계가 실패해도
@@ -63,7 +67,8 @@ const STAGE_BY_SYSTEM = [
   "과목을 판별해",
   "학습 모듈을 설계하는",
   "플래시카드를 설계하는",
-  "리허설 대본을 설계하는"
+  "리허설 대본을 설계하는",
+  "연습문제를 찾아"
 ];
 function stageOf(body) {
   for (let i = 0; i < STAGE_BY_SYSTEM.length; i++) if (body.includes(STAGE_BY_SYSTEM[i])) return i;
@@ -149,6 +154,31 @@ function run(name, plan, extra) {
   const okShape = c && c.adapter && saved.adapters[c.adapter] && c.modules && c.cards && c.source;
   console.log(`${okShape ? "✓" : "✗"} 6 저장 모양 — adapter=${c && c.adapter}, 어댑터 저장됨=${!!(c && saved.adapters[c.adapter])}`);
   if (!okShape) failures++;
+
+  // 7) 연습문제가 있는 자료: "연습문제 풀이" 모듈이 뒤에 붙는가
+  const r7 = await run("7 연습문제 붙음", {}, { resume: { ...seed, id: "draft-7" } });
+  show(r7, true);
+  {
+    const mods = (r7.content && r7.content.modules) || [];
+    const probMod = mods.filter((m) => m.id === "mprob")[0];
+    const set = probMod && (probMod.blocks || []).filter((b) => b.type === "problemSet")[0];
+    const good = !!(set && set.items.length === 1 && set.items[0].answer === "42 m");
+    if (!good) failures++;
+    console.log(`${good ? "\u2713" : "\u2717"}   연습문제 모듈이 modules 뒤에 붙는다`);
+  }
+
+  // 8) 연습문제 단계가 끝내 실패해도 나머지는 완성되는가 (선택 단계이므로)
+  const r8 = await run("8 연습문제 실패해도 완성", { 5: ["broken", "broken", "broken", "broken", "broken", "broken"] },
+    { resume: { ...seed, id: "draft-8" } });
+  show(r8, true);
+  {
+    const mods = (r8.content && r8.content.modules) || [];
+    const noProb = !mods.some((m) => m.id === "mprob");
+    const told = notes.some((n) => n.indexOf("연습문제 단계를 건너뜁니다") >= 0);
+    const good = noProb && told;
+    if (!good) failures++;
+    console.log(`${good ? "\u2713" : "\u2717"}   연습문제 없이 완성되고, 건너뛴 사실을 말해 준다`);
+  }
 
   console.log(failures ? `\n✗ ${failures}건 실패` : "\n✓ 모두 통과");
   process.exit(failures ? 1 : 0);

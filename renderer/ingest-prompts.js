@@ -109,7 +109,9 @@
     adapter: "당신은 학습 자료의 과목을 판별해 알맞은 UI 설정을 고르거나 새로 만드는 도구입니다.",
     modules: "당신은 원문을 바탕으로 학습 모듈을 설계하는 도구입니다. 원문에 없는 내용은 추가하지 않습니다.",
     cards: "당신은 능동회상(active recall)용 플래시카드를 설계하는 도구입니다. 원문에 없는 내용은 추가하지 않습니다.",
-    final: "당신은 학습 가이드(0단계)와 리허설 대본을 설계하는 도구입니다. 원문에 없는 내용은 추가하지 않습니다."
+    final: "당신은 학습 가이드(0단계)와 리허설 대본을 설계하는 도구입니다. 원문에 없는 내용은 추가하지 않습니다.",
+    problems: "당신은 학습 자료에 실린 연습문제를 찾아 풀이를 쓰는 도구입니다. " +
+      "원문에 없는 문제를 지어내지 않고, 계산을 건너뛰지 않습니다."
   };
 
   function modulesPrompt(sourceJsonText, catIds, plan, mode) {
@@ -205,7 +207,76 @@
     });
     if (dead) notes.push("학습법에서 없는 곳을 가리키는 링크 " + dead + "개.");
 
+    /* 연습문제 — 화면에서 hint → steps → answer 가 라운드마다 하나씩 열린다.
+       hint 안에 이미 답이 적혀 있으면 1라운드에서 전부 끝나 버려서 게이트가
+       아무 일도 하지 않는다. 모델이 자주 저지르는 실수라 여기서 세어 둔다. */
+    var probItems = [];
+    blocks.forEach(function (b) {
+      if (b.type === "problemSet") (b.items || []).forEach(function (it) { probItems.push(it); });
+    });
+    if (probItems.length) {
+      var leaked = probItems.filter(function (it) {
+        var a = String(it.answer == null ? "" : it.answer).trim();
+        if (a.length < 2) return false;
+        return String(it.hint == null ? "" : it.hint).indexOf(a) >= 0;
+      }).length;
+      if (leaked) notes.push("힌트에 답이 그대로 들어 있는 연습문제 " + leaked + "개 — 1라운드에서 다 보입니다.");
+      var noSteps = probItems.filter(function (it) { return !(it.steps && it.steps.length); }).length;
+      if (noSteps) notes.push("풀이 과정이 비어 있는 연습문제 " + noSteps + "개 — 2라운드에서 열 것이 없습니다.");
+    }
+
     return notes;
+  }
+
+  /* 연습문제 — 화면에서 정답은 세 라운드를 거친 뒤에 열린다(blocks.js).
+     그래서 hint / steps / answer 는 "펼치면 나오는 세 칸" 이 아니라 **서로 다른
+     라운드에 쓰이는 서로 다른 물건**이다. 셋의 역할이 겹치면 게이트가 무의미해진다:
+       hint   — 1라운드를 끝낸 사람에게 준다. 방향만 가리키고 답은 들어 있지 않아야 한다.
+       steps  — 2라운드를 끝낸 사람에게 준다. 식과 숫자를 전부 드러내되 최종 답은 빼 둔다.
+       answer — 3라운드를 끝낸 사람에게만. 단위까지 포함한 최종 값.
+     이 분리를 프롬프트에 명시하지 않으면 모델이 hint 에 답부터 적어 버린다. */
+  function problemsPrompt(sourceJsonText) {
+    return "원문(JSON): " + sourceJsonText + "\n\n" +
+      "이 원문에 **연습문제·예제·Problems·Exercises** 가 들어 있으면 찾아서 풀이를 쓰세요.\n" +
+      "그런 문제가 없으면 빈 배열을 돌려주세요 — 없는 문제를 만들어내지 마세요.\n\n" +
+      '출력 스키마: {"problems":[{"n":"문제 번호(원문 표기 그대로, 없으면 null)",' +
+      '"question":"문제 본문(원문 그대로)","given":"주어진 값·조건(없으면 null)",' +
+      '"hint":"방향만 가리키는 한 문장","steps":["① 쓰는 식과 대입하는 숫자","② ..."],' +
+      '"answer":"단위까지 포함한 최종 답","source":"textbook 또는 derived"}]}\n\n' +
+      "이 세 칸은 학습자에게 **다른 시점에** 보입니다. 역할을 섞지 마세요.\n" +
+      "- hint 는 아직 아무것도 못 푼 사람이 봅니다. 어떤 개념·어떤 식으로 접근하는지만 " +
+      "가리키고, **숫자나 답은 넣지 마세요.** 힌트에 답이 들어 있으면 문제가 통째로 무의미해집니다.\n" +
+      "- steps 는 힌트를 보고 한 번 더 푼 사람이 봅니다. 쓰는 식과 대입하는 숫자를 **전부** " +
+      "적되, 마지막 값은 answer 에 남겨 두세요. 암산으로 건너뛰면 대조할 수가 없습니다.\n" +
+      "- answer 는 맨 마지막에 열립니다. 단위까지 포함한 최종 값 한 줄.\n\n" +
+      "그 밖에:\n" +
+      "- 단위를 매 단계 붙이세요.\n" +
+      "- source 는 원문에 답이 실려 있으면 \"textbook\", 직접 푼 것이면 \"derived\" 로 적으세요.\n" +
+      "- 문제에 주어지지 않은 값이 필요하면 지어내지 말고, hint 에 무엇이 더 필요한지 적고 " +
+      "steps 는 거기까지만 쓰세요.\n" +
+      "- 자신 없는 부분은 steps 안에 자신 없다고 적으세요. 틀린 답을 확신에 차서 쓰는 것이 " +
+      "가장 나쁩니다.\n" + RULES;
+  }
+
+  // 연습문제 모듈을 modules 뒤에 덧붙인다. category 는 어댑터에 실제로 있는 것 중에서 고른다.
+  function problemModule(problems, adapter) {
+    if (!problems || !problems.length) return null;
+    var ids = ((adapter && adapter.moduleCategories) || []).map(function (c) { return c.id; });
+    var cat = ["qa", "prob", "exercise", "trap", "concept"].filter(function (c) {
+      return ids.indexOf(c) >= 0;
+    })[0] || ids[0];
+    if (!cat) return null;
+    return {
+      id: "mprob",
+      category: cat,
+      title: "연습문제 풀이",
+      blocks: [
+        { type: "callout", tone: "blue",
+          text: "문제마다 <b>세 라운드</b>를 거칩니다 — 혼자 생각 → 힌트 보고 다시 → 풀이 보고 내 답. " +
+            "각 라운드에 적은 것을 제출해야 다음이 열리고, 정답은 세 번째를 끝낸 뒤에 나옵니다. " +
+            "<b>“검산 필요”</b> 표시가 붙은 문제는 원문에 답이 없어 직접 푼 것이라 반드시 확인하세요." }
+      ].concat([{ type: "problemSet", items: problems }])
+    };
   }
 
   global.StudyPrompts = {
@@ -216,6 +287,8 @@
     modulesPrompt: modulesPrompt,
     cardsPrompt: cardsPrompt,
     finalPrompt: finalPrompt,
+    problemsPrompt: problemsPrompt,
+    problemModule: problemModule,
     DIAGRAM_RULES: DIAGRAM_RULES,
     EQUATION_RULES: EQUATION_RULES,
     TABLE_RULES: TABLE_RULES,

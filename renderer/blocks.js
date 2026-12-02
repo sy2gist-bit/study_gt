@@ -110,6 +110,209 @@
     return e;
   }
 
+  // ── 연습문제 3라운드 게이트 ──────────────────────
+  var PROB_DWELL_MS = 25000;   // "모르겠어요" 가 열리기까지 기다리는 시간
+  var PROB_MIN_CHARS = 12;     // 이만큼 적으면 바로 제출할 수 있다
+
+  var PROB_ROUNDS = [
+    { label: "1라운드 · 혼자 생각",
+      ask: "식을 쓰기 전에 <b>어떻게 접근할지</b>부터 적어보세요. 무엇을 구해야 하고, 무엇이 주어져 있나요?",
+      ph: "예) 주어진 값으로 먼저 ○○를 구하고, 거기서 △△를 얻으면 될 것 같다",
+      opens: "hint", opensLabel: "힌트" },
+    { label: "2라운드 · 힌트 보고 다시",
+      ask: "힌트를 봤습니다. 이번엔 <b>쓰는 식과 대입하는 숫자</b>를 적어보세요.",
+      ph: "예) A = εlc 에 ε=…, l=…, c=… 를 넣으면 …",
+      opens: "steps", opensLabel: "풀이 과정" },
+    { label: "3라운드 · 풀이 보고 내 답",
+      ask: "풀이 과정을 봤으니, 이제 <b>최종 답을 단위까지</b> 써보세요.",
+      ph: "예) 0.38 pptv",
+      opens: "answer", opensLabel: "답" }
+  ];
+
+  // progress 가 없는 환경(미리보기 등)에서도 화면은 돌아가야 한다.
+  var probMemory = {};
+  function probStore(ctx) {
+    var pr = ctx && ctx.progress;
+    if (pr && typeof pr.get === "function") {
+      return {
+        get: function () { return pr.get("probAttempts", {}) || {}; },
+        set: function (all) { pr.set("probAttempts", all); }
+      };
+    }
+    return { get: function () { return probMemory; }, set: function (all) { probMemory = all; } };
+  }
+
+  function problemCard(p, i, ctx) {
+    var store = probStore(ctx);
+    var key = (ctx && ctx.blockKey ? ctx.blockKey : "b") + "#" + (p.n != null ? p.n : i);
+    var saved = (store.get() || {})[key];
+    var state = { round: (saved && saved.round) || 0, notes: (saved && saved.notes) || [] };
+    function save() {
+      var all = store.get() || {};
+      all[key] = state;
+      store.set(all);
+    }
+
+    var card = el("div", "prob-card");
+    card.dataset.probKey = key;
+
+    var head = el("div", "prob-head");
+    head.innerHTML = '<span class="prob-n">' + esc(p.n ? ("문제 " + p.n) : ("문제 " + (i + 1))) + "</span>";
+    // 교과서가 답을 주지 않아 직접 푼 문제는 눈에 띄게 표시한다 — 검산하라는 뜻
+    if (p.source === "derived") {
+      head.innerHTML += '<span class="prob-flag" title="교과서에 답이 없어 직접 푼 결과입니다">검산 필요</span>';
+    }
+    var dots = el("span", "prob-dots");
+    head.appendChild(dots);
+    card.appendChild(head);
+
+    card.appendChild(el("div", "prob-q", applyNotation(p.question, ctx.adapter)));
+    if (p.given) card.appendChild(el("div", "prob-given", applyNotation(p.given, ctx.adapter)));
+
+    // 라운드마다 열리는 자료. 내용이 없는 칸은 아예 만들지 않는다.
+    var panels = {};
+    function addPanel(kind, label, html) {
+      if (!html) return;
+      var panel = el("div", "prob-reveal prob-" + kind,
+        '<span class="prob-reveal-label">' + esc(label) + "</span>" + html);
+      panel.hidden = true;
+      card.appendChild(panel);
+      panels[kind] = panel;
+    }
+    addPanel("hint", "힌트", p.hint ? applyNotation(p.hint, ctx.adapter) : "");
+    addPanel("steps", "풀이 과정", (p.steps && p.steps.length)
+      // ol 이 번호를 붙이므로 본문이 들고 온 번호(① 또는 "1)")는 떼어낸다 —
+      // 안 떼면 "1. ① ..." 처럼 두 번 매겨진다. 숫자로 시작하는 정상 문장을
+      // 다치게 하지 않으려고 뒤에 . 나 ) 가 붙은 경우만 번호로 본다.
+      ? "<ol>" + p.steps.map(function (st) {
+          return "<li>" + applyNotation(String(st).replace(/^\s*(?:[①-⑳]|\d+[.)])\s*/, ""), ctx.adapter) + "</li>";
+        }).join("") + "</ol>"
+      : "");
+    addPanel("answer", "답", p.answer ? applyNotation(p.answer, ctx.adapter) : "");
+
+    var work = el("div", "prob-work");
+    card.appendChild(work);
+    var log = el("div", "prob-log");
+    log.hidden = true;
+    card.appendChild(log);
+
+    var timer = null;
+
+    function drawDots() {
+      var out = "";
+      for (var r = 0; r < PROB_ROUNDS.length; r++) {
+        var cls = r < state.round ? "on" : (r === state.round ? "now" : "");
+        out += '<span class="prob-dot ' + cls + '"></span>';
+      }
+      out += '<span class="prob-dot-lab">' + Math.min(state.round, 3) + " / 3 라운드</span>";
+      dots.innerHTML = out;
+    }
+
+    function revealUpTo(round) {
+      for (var r = 0; r < round; r++) {
+        var panel = panels[PROB_ROUNDS[r].opens];
+        if (panel) panel.hidden = false;
+      }
+    }
+
+    function finish() {
+      if (panels.answer) {
+        work.hidden = true;
+        work.innerHTML = "";
+      } else {
+        work.hidden = false;
+        work.innerHTML = '<p class="prob-nudge">이 문제는 자료에 답이 실려 있지 않습니다. ' +
+          "적어 둔 세 번의 기록을 직접 검산해 보세요.</p>";
+      }
+      log.hidden = false;
+      log.innerHTML = '<div class="prob-log-head">내가 적은 것</div>' +
+        PROB_ROUNDS.map(function (r, idx) {
+          var note = state.notes[idx];
+          var body = note ? "<p>" + esc(note) + "</p>" : '<p class="prob-log-skip">건너뜀</p>';
+          return '<div class="prob-log-row"><span class="prob-log-n">' +
+            esc(r.label.split(" · ")[0]) + "</span>" + body + "</div>";
+        }).join("") +
+        '<button type="button" class="prob-btn prob-again">처음부터 다시 풀기</button>';
+      log.querySelector(".prob-again").addEventListener("click", function () {
+        state = { round: 0, notes: [] };
+        save();
+        Object.keys(panels).forEach(function (k) { panels[k].hidden = true; });
+        log.hidden = true;
+        drawRound();
+      });
+      card.dispatchEvent(new CustomEvent("prob:solved", { bubbles: true }));
+    }
+
+    function drawRound() {
+      drawDots();
+      if (timer) { clearInterval(timer); timer = null; }
+      if (state.round >= PROB_ROUNDS.length) { finish(); return; }
+
+      var r = PROB_ROUNDS[state.round];
+      work.hidden = false;
+      work.innerHTML =
+        '<div class="prob-round-lab">' + esc(r.label) + "</div>" +
+        '<p class="prob-ask">' + r.ask + "</p>" +
+        '<textarea class="prob-note" rows="3" placeholder="' + esc(r.ph) + '"></textarea>' +
+        '<div class="prob-actions">' +
+          '<button type="button" class="prob-btn prob-submit" disabled>적은 대로 제출</button>' +
+          '<button type="button" class="prob-btn prob-skip" disabled>모르겠어요</button>' +
+        "</div>" +
+        '<p class="prob-nudge">' +
+          (panels[r.opens]
+            ? "제출하면 <b>" + esc(r.opensLabel) + "</b>이(가) 열립니다."
+            : "제출하면 다음 라운드로 넘어갑니다.") +
+          " 틀려도 됩니다 — 적어 본 것과 정답을 나중에 나란히 놓고 보는 게 목적입니다.</p>";
+
+      var ta = work.querySelector(".prob-note");
+      var submit = work.querySelector(".prob-submit");
+      var skip = work.querySelector(".prob-skip");
+
+      ta.addEventListener("input", function () {
+        submit.disabled = ta.value.trim().length < PROB_MIN_CHARS;
+      });
+
+      // "모르겠어요" 는 처음 25초 동안 잠겨 있다. 남은 시간을 버튼에 적어 둬야
+      // 고장난 버튼으로 오해하지 않는다.
+      var until = Date.now() + PROB_DWELL_MS;
+      function tick() {
+        var left = Math.ceil((until - Date.now()) / 1000);
+        if (left > 0) {
+          skip.textContent = "모르겠어요 (" + left + "초)";
+          skip.disabled = true;
+        } else {
+          skip.textContent = "모르겠어요 — 넘어가기";
+          skip.disabled = false;
+          if (timer) { clearInterval(timer); timer = null; }
+        }
+      }
+      tick();
+      timer = setInterval(tick, 1000);
+
+      function advance(note) {
+        state.notes[state.round] = note;
+        state.round += 1;
+        save();
+        var panel = panels[r.opens];
+        if (panel) panel.hidden = false;
+        drawRound();
+      }
+      submit.addEventListener("click", function () {
+        var v = ta.value.trim();
+        if (v.length < PROB_MIN_CHARS) return;
+        advance(v);
+      });
+      skip.addEventListener("click", function () {
+        if (skip.disabled) return;
+        advance(ta.value.trim() || "");
+      });
+    }
+
+    revealUpTo(state.round);
+    drawRound();
+    return card;
+  }
+
   // ── 블록 타입 렌더러 ──────────────────────────────────────
   var BLOCK_RENDERERS = {
     prose: function (b, ctx) {
@@ -170,49 +373,26 @@
     // 연습문제 + 풀이. 문제만 먼저 보이고 힌트→풀이→답 순으로 열린다 —
     // 먼저 스스로 풀어보게 하려는 것이라, 답을 바로 펼쳐두지 않는다.
     // "다시 풀어보기" 버튼은 problem-solve.js 가 나중에 붙인다(없으면 안 붙음).
+    /* 연습문제 — 정답은 세 번 고민한 뒤에 열린다.
+
+       전에는 힌트·풀이·답 세 단추를 나란히 두고 눌러서 펼치게 했는데, 그건
+       "답 보기" 버튼을 예쁘게 포장한 것에 지나지 않았다. 모르는 문제 앞에서
+       사람은 당연히 답부터 누른다. 그래서 순서를 강제한다.
+
+         1라운드  문제만 보고 접근을 적는다     → 제출하면 힌트가 열린다
+         2라운드  힌트를 보고 식을 적는다       → 제출하면 풀이 과정이 열린다
+         3라운드  풀이를 보고 최종 답을 적는다  → 제출하면 답이 열린다
+
+       빠져나갈 길은 둔다 — 정말 막혔는데 갇히면 공부 자체를 그만두게 되기
+       때문이다. 다만 "모르겠어요" 는 라운드 시작 후 25초 동안 눌리지 않는다.
+       12자 이상 적으면 그 즉시 제출되니, 성실하게 푸는 쪽이 늘 더 빠르다.
+
+       기록은 progress 에 남는다. 끝나면 세 번에 걸쳐 내가 뭐라고 적었는지가
+       정답 옆에 나란히 선다 — 어디서 어긋났는지는 거기서 보인다. */
     problemSet: function (b, ctx) {
       var wrap = el("div", "prob-set");
       (b.items || []).forEach(function (p, i) {
-        var card = el("div", "prob-card");
-        card.dataset.probIndex = String(i);
-
-        var head = el("div", "prob-head");
-        head.innerHTML = '<span class="prob-n">' + esc(p.n ? ("문제 " + p.n) : ("문제 " + (i + 1))) + "</span>";
-        // 교과서가 답을 주지 않아 직접 푼 문제는 눈에 띄게 표시한다 — 검산하라는 뜻
-        if (p.source === "derived") {
-          head.innerHTML += '<span class="prob-flag" title="교과서에 답이 없어 직접 푼 결과입니다">검산 필요</span>';
-        }
-        card.appendChild(head);
-
-        card.appendChild(el("div", "prob-q", applyNotation(p.question, ctx.adapter)));
-        if (p.given) card.appendChild(el("div", "prob-given", applyNotation(p.given, ctx.adapter)));
-
-        var stages = [
-          ["hint", "힌트", p.hint ? applyNotation(p.hint, ctx.adapter) : ""],
-          ["steps", "풀이", (p.steps && p.steps.length)
-            ? "<ol>" + p.steps.map(function (s) { return "<li>" + applyNotation(s, ctx.adapter) + "</li>"; }).join("") + "</ol>"
-            : ""],
-          ["answer", "답", p.answer ? applyNotation(p.answer, ctx.adapter) : ""]
-        ].filter(function (s) { return s[2]; });
-
-        if (stages.length) {
-          var actions = el("div", "prob-actions");
-          stages.forEach(function (s) {
-            var btn = el("button", "prob-btn", esc(s[1]) + " 보기");
-            btn.type = "button";
-            var panel = el("div", "prob-reveal " + s[0], s[2]);
-            panel.hidden = true;
-            btn.addEventListener("click", function () {
-              panel.hidden = !panel.hidden;
-              btn.textContent = (panel.hidden ? s[1] + " 보기" : s[1] + " 숨기기");
-              btn.classList.toggle("on", !panel.hidden);
-            });
-            actions.appendChild(btn);
-            card.appendChild(panel);  // 버튼줄 뒤에 패널이 순서대로 쌓이도록 뒤에서 옮긴다
-          });
-          card.insertBefore(actions, card.querySelector(".prob-reveal"));
-        }
-        wrap.appendChild(card);
+        wrap.appendChild(problemCard(p, i, ctx));
       });
       return wrap;
     },

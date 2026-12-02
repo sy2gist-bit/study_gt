@@ -72,7 +72,7 @@ PDF는 그냥 Read로 연다(쪽 범위를 나눠 읽어도 된다). 스캔본�
 
 ### 4. 학습 모듈을 짠다 (`modules`)
 
-원문을 **다시 배열해** 이해 순서대로 만든다. 9개 블록 타입만 쓴다 —
+원문을 **다시 배열해** 이해 순서대로 만든다. 10개 블록 타입만 쓴다 —
 `references/blocks.md` 에 각 타입의 필드와 언제 쓰는지가 있다.
 
 **그림·도식·표로 정리하는 데 공을 들여라.** 이 앱의 학습법 0단계가 "그림부터 보고
@@ -202,7 +202,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .claude/skills/study-guide-c
 ## 참고 문서
 
 - `references/content-schema.md` — 콘텐츠 JSON 전체 구조와 필드별 의미
-- `references/blocks.md` — 9개 블록 타입의 필드와 선택 기준
+- `references/blocks.md` — 10개 블록 타입의 필드와 선택 기준 (연습문제 `problemSet` 의 3라운드 규칙 포함)
 - `references/adapters.md` — 어댑터 스키마, 기존 어댑터 목록, 색·표기 규칙
 
 기존 콘텐츠 두 개가 가장 좋은 예시다. 논문은 `content/perca-ceas.json`,

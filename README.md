@@ -179,7 +179,7 @@ https://app.netlify.com/drop 에 `study-guide-template` **폴더째로** 드래�
 | 게시 경로 | 원본 |
 |---|---|
 | `index.html`, `runtime.js`, `storage-db.js`, `progress-db.js`, `ingest-sample.js`, `ingest-ui-art.js`, `boot.js` | `artifact/` 의 같은 이름 |
-| `style.css`, `blocks.js`, `flashcard.js`, `output.js`, `render.js`, `portable.js`, `ingest-prompts.js`, `pdf-range.js`, `pdf-range-ui.js` | `renderer/` 의 같은 이름 |
+| `style.css`, `blocks.js`, `flashcard.js`, `output.js`, `render.js`, `portable.js`, `problem-solve.js`, `ingest-prompts.js`, `pdf-range.js`, `pdf-range-ui.js` | `renderer/` 의 같은 이름 |
 | `content/*.json`, `adapters/*.json` | 저장소의 같은 경로 |
 | `vendor/fsrs.bundle.js`, `vendor/pdfjs/pdf.min.mjs` | `renderer/vendor/` 의 같은 경로 |
 | `vendor/pdfjs/pdf-init.mjs` | **`artifact/pdf-init.mjs`** (renderer 것이 아님) |
@@ -211,6 +211,7 @@ study-guide-template/
     ingest.js                 파일 추출 + Anthropic API 생성 파이프라인 ← 정적 사이트판 전용
     ingest-ui.js               "새 자료로 만들기" 모달 (API 키 입력란 있음) ← 정적 사이트판 전용
     portable.js                자료를 .studyguide.json 한 파일로 내보내기/들여오기 — 두 판 공용
+    problem-solve.js            연습문제를 세 라운드 다 푼 뒤에만 뜨는 "다른 풀이로 한 번 더" 버튼 — 두 판 공용
     ingest-prompts.js           생성 프롬프트와 분량 목표 · 생성 후 자가 점검 — 두 판 공용
     pdf-range.js                PDF 북마크에서 챕터 읽기 + 쪽 범위 문자열 파싱 — 두 판 공용
     pdf-range-ui.js              그 고르기 UI. 스타일을 직접 주입한다(style.css 는 과목 중립이라 안 건드림)
@@ -319,6 +320,54 @@ study-guide-template/
   항목 3개"로 노출합니다.
 
 ## 수정 이력
+
+### 2026-12-02 (3) — 연습문제: 정답을 세 번 고민한 뒤에 열기
+
+**문제.** 연습문제 블록의 첫 설계는 힌트·풀이·답 세 단추를 나란히 두고 눌러서
+펼치는 방식이었다. 이건 "답 보기" 버튼을 예쁘게 포장한 것에 지나지 않는다 —
+모르는 문제 앞에서 사람은 당연히 답부터 누른다. 풀어 보지 않고 답을 읽으면
+읽은 것은 남지만 풀 수 있는 것은 남지 않는다.
+
+**고친 것.** 순서를 강제했다. 문제마다 세 라운드를 거치고, 각 라운드에
+**적어서 제출해야** 다음이 열린다.
+
+| 라운드 | 학습자가 하는 일 | 끝나면 열리는 것 |
+|---|---|---|
+| 1 | 문제만 보고 어떻게 접근할지 적는다 | 힌트 |
+| 2 | 힌트를 보고 식과 숫자를 적는다 | 풀이 과정 |
+| 3 | 풀이를 보고 최종 답을 적는다 | **답** |
+
+끝나면 세 번에 걸쳐 내가 적은 것이 정답 옆에 나란히 선다 — 어디서 어긋났는지는
+거기서 보인다. 진도는 `progress` 에 남아서 다시 열어도 그대로다.
+
+**빠져나갈 길.** 정말 막혔는데 갇히면 공부 자체를 그만두게 된다. 그래서
+"모르겠어요" 버튼을 두되, 각 라운드 시작 후 **25초** 동안 잠가 둔다(남은 초가
+버튼에 보인다). 12자 이상 적으면 그 즉시 제출되니, 성실하게 푸는 쪽이 늘 더 빠르다.
+
+**생성 쪽.** `hint` / `steps` / `answer` 는 이제 "펼치면 나오는 세 칸"이 아니라
+**서로 다른 라운드에 쓰이는 서로 다른 물건**이다. 역할이 겹치면 게이트가 무의미해지므로
+프롬프트에 그 분리를 명시했다 — 특히 *힌트에 답을 적지 말 것*. 모델이 가장 자주
+저지르는 실수라서, `review()` 가 "힌트 안에 answer 문자열이 그대로 있음"과
+"steps 가 비어 있음"을 세어 알려 준다.
+
+연습문제 단계는 두 판 모두 **선택 단계**로 넣었다. 네 단계를 통과하고 마지막
+선택 단계에서 넘어져 처음부터 다시 하는 건 얻는 것에 비해 잃는 게 크기 때문에,
+이 단계가 실패하면 연습문제 없이 완성하고 건너뛴 사실만 알려 준다. 연습문제가
+없는 자료가 더 많으므로 빈 배열이 오는 것이 정상이다.
+
+- `renderer/blocks.js` — `problemSet` 렌더러를 게이트 방식으로 다시 썼다.
+  `steps` 의 번호(①, 1))는 떼어내고 `<ol>` 이 다시 매긴다(전에는 "1. ① …" 로 두 번 매겨졌다).
+- `renderer/problem-solve.js` — "다른 풀이로 한 번 더" 버튼은 이제 **세 라운드를
+  끝낸 카드에만** 붙는다. 그 전에 보이면 그게 곧 답 보기 버튼이 된다. 물을 때
+  학습자가 적은 것도 함께 보내서, 어디까지 맞고 어디서 어긋났는지 짚게 한다.
+  이 버튼이 쓰는 `StudyIngest.ask()` 통로를 두 판에 새로 뚫었다 — 아티팩트판은
+  보는 사람의 Claude(`sample`)를, 정적 사이트판은 저장해 둔 API 키를 쓴다.
+  **정적 사이트판은 키를 저장해 둔 적이 없으면 `ask` 를 아예 내걸지 않아 버튼도 안 뜬다.**
+- `renderer/ingest-prompts.js` — `SYS.problems` / `problemsPrompt()` / `problemModule()`.
+  두 파이프라인이 같은 프롬프트를 쓴다.
+- 두 `index.html` 에 `problem-solve.js` 를 걸었다.
+- `tools/test-ingest.js` 에 시나리오 2개 추가 (연습문제 모듈이 붙는가 /
+  이 단계가 실패해도 완성되는가). 8건 모두 통과.
 
 ### 2026-12-02 (2) — 생성 품질을 손으로 만든 수준에 맞추기
 

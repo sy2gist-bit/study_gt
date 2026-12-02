@@ -493,37 +493,89 @@ section,.mod,.para-card{ scroll-margin-top:84px; }
   .flashcard .fc-q{ padding:0; }
 }
 
-/* ── 연습문제 블록 (problemSet) ──────────────────────────────
-   문제만 먼저 보이고 힌트→풀이→답 순으로 펼친다. 색은 카테고리 변수를
-   쓰지 않고 중립 토큰만 써서, 어느 과목 어댑터에서도 같은 결로 보이게 한다. */
-.prob-set{ display:flex; flex-direction:column; gap:14px; }
-.prob-card{ border:1px solid var(--line); border-radius:12px; padding:16px 18px; background:var(--surface); }
-.prob-head{ display:flex; align-items:center; gap:8px; margin-bottom:8px; flex-wrap:wrap; }
-.prob-n{ font-family:var(--font-ui); font-size:12.5px; font-weight:700;
-         color:var(--teal); text-transform:uppercase; }
+/* ── 연습문제 블록 (problemSet) ──────────────────
+   정답은 세 라운드를 거친 뒤에 열린다. 그래서 이 블록의 주인공은 "펼치기
+   버튼"이 아니라 **적는 칸**이다. 입력 영역을 카드 안에서 가장 넓고 밝은
+   자리에 두고, 열린 자료(힌트·풀이·답)는 그 위에 조용히 쌓이게 했다.
+   색은 카테고리 변수를 쓰지 않고 중립 토큰만 써서, 어느 과목 어댑터에서도
+   같은 결로 보이게 한다. */
+.prob-set{ display:flex; flex-direction:column; gap:16px; }
+.prob-card{ border:1px solid var(--line); border-radius:var(--r-md); padding:18px 20px;
+            background:var(--surface); box-shadow:var(--sh-1); }
+.prob-head{ display:flex; align-items:center; gap:8px; margin-bottom:10px; flex-wrap:wrap; }
+.prob-n{ font-family:var(--font-ui); font-size:12.5px; font-weight:700; color:var(--teal); }
 .prob-flag{ font-family:var(--font-ui); font-size:11px; font-weight:700; padding:2px 9px;
             border-radius:999px; background:var(--orange-soft); color:var(--orange); cursor:help; }
-.prob-q{ font-size:15px; line-height:1.72; color:var(--ink); }
-.prob-given{ margin-top:8px; padding:8px 12px; border-left:3px solid var(--line);
+
+/* 라운드 표시 — 몇 번 더 고민해야 하는지 한눈에 */
+.prob-dots{ display:flex; align-items:center; gap:5px; margin-left:auto; }
+.prob-dot{ width:8px; height:8px; border-radius:50%; background:var(--line); flex:none; }
+.prob-dot.on{ background:var(--teal); }
+.prob-dot.now{ background:var(--orange); box-shadow:0 0 0 3px var(--orange-soft); }
+.prob-dot-lab{ font-family:var(--font-ui); font-size:11.5px; color:var(--ink-faint); margin-left:4px; }
+
+.prob-q{ font-size:15.5px; line-height:1.72; color:var(--ink); font-weight:500; }
+.prob-given{ margin-top:10px; padding:9px 13px; border-left:3px solid var(--line);
              font-size:13.5px; line-height:1.65; color:var(--ink-soft); background:var(--surface-soft);
-             border-radius:0 7px 7px 0; }
-.prob-actions{ display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
-.prob-btn{ font-family:"Noto Sans KR",system-ui,sans-serif; font-size:12.5px; font-weight:600;
-           padding:6px 13px; border-radius:999px; border:1px solid var(--line);
-           background:var(--surface); color:var(--ink-soft); cursor:pointer; transition:all .12s; }
-.prob-btn:hover{ border-color:var(--teal); color:var(--teal); }
-.prob-btn.on{ background:var(--teal-soft); border-color:var(--teal); color:var(--teal); }
-.prob-reveal{ margin-top:12px; padding:12px 14px; border-radius:9px; background:var(--surface-soft);
+             border-radius:0 var(--r-xs) var(--r-xs) 0; }
+
+/* 라운드를 통과할 때마다 열리는 자료 */
+.prob-reveal{ margin-top:12px; padding:13px 15px; border-radius:var(--r-sm); background:var(--surface-soft);
               font-size:14px; line-height:1.75; color:var(--ink); }
-.prob-reveal.answer{ background:var(--teal-soft); font-weight:600; }
+.prob-reveal-label{ display:block; font-family:var(--font-ui); font-size:11.5px; font-weight:700;
+                    color:var(--ink-faint); margin-bottom:6px; }
+.prob-answer{ background:var(--teal-soft); }
+.prob-answer .prob-reveal-label{ color:var(--teal); }
 .prob-reveal ol{ margin:0; padding-left:20px; display:flex; flex-direction:column; gap:7px; }
 .prob-reveal li{ line-height:1.72; }
-/* problem-solve.js 가 붙이는 "다시 풀어보기" 자리 */
-.prob-ask{ margin-top:12px; }
-.prob-ask-out{ margin-top:10px; padding:12px 14px; border-radius:9px; background:var(--blue-soft);
+
+/* 적는 칸 */
+.prob-work{ margin-top:14px; padding:15px 16px; border-radius:var(--r-sm);
+            background:var(--surface-soft); border:1px solid var(--line); }
+.prob-round-lab{ font-family:var(--font-ui); font-size:11.5px; font-weight:700;
+                 color:var(--orange); margin-bottom:6px; }
+.prob-ask{ margin:0 0 10px; font-size:14px; line-height:1.7; color:var(--ink); }
+.prob-note{ width:100%; box-sizing:border-box; resize:vertical; min-height:72px;
+            border:1px solid var(--line); border-radius:var(--r-xs); padding:10px 12px;
+            font-family:inherit; font-size:14px; line-height:1.7; color:var(--ink);
+            background:var(--surface); transition:border-color .15s, box-shadow .15s; }
+.prob-note:focus{ outline:none; border-color:var(--teal); box-shadow:0 0 0 3px var(--teal-soft); }
+.prob-actions{ display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+.prob-btn{ font-family:var(--font-ui); font-size:12.5px; font-weight:600;
+           padding:7px 15px; border-radius:999px; border:1px solid var(--line);
+           background:var(--surface); color:var(--ink-soft); cursor:pointer;
+           transition:background .15s, color .15s, border-color .15s, opacity .15s; }
+.prob-btn:hover:not(:disabled){ border-color:var(--teal); color:var(--teal); background:var(--teal-soft); }
+.prob-btn:disabled{ opacity:.45; cursor:not-allowed; }
+.prob-submit:not(:disabled){ background:var(--ink); border-color:var(--ink); color:var(--surface); }
+.prob-submit:not(:disabled):hover{ background:var(--ink); border-color:var(--ink); color:var(--surface); opacity:.88; }
+.prob-nudge{ margin:10px 0 0; font-size:12px; line-height:1.65; color:var(--ink-faint); }
+
+/* 끝낸 뒤 — 정답 옆에 내가 세 번 적은 것이 나란히 선다 */
+.prob-log{ margin-top:14px; padding:14px 16px; border-radius:var(--r-sm);
+           background:var(--surface-soft); border:1px dashed var(--line); }
+.prob-log-head{ font-family:var(--font-ui); font-size:11.5px; font-weight:700;
+                color:var(--ink-faint); margin-bottom:10px; }
+.prob-log-row{ display:flex; gap:12px; padding:7px 0; border-top:1px solid var(--line); }
+.prob-log-row:first-of-type{ border-top:none; padding-top:0; }
+.prob-log-n{ font-family:var(--font-ui); font-size:11.5px; font-weight:700; color:var(--ink-faint);
+             flex:none; width:62px; padding-top:2px; }
+.prob-log-row p{ margin:0; font-size:13.5px; line-height:1.7; color:var(--ink); }
+.prob-log-skip{ color:var(--ink-faint) !important; font-style:italic; }
+.prob-again{ margin-top:12px; }
+
+/* problem-solve.js 가 — 세 라운드를 끝낸 카드에만 — 붙이는 "두 번째 의견" 자리 */
+.prob-ask-box{ margin-top:12px; }
+.prob-ask-out{ margin-top:10px; padding:13px 15px; border-radius:var(--r-sm); background:var(--blue-soft);
                font-size:14px; line-height:1.75; color:var(--ink); white-space:pre-wrap; }
 .prob-ask-err{ margin-top:10px; font-size:13px; color:var(--red); }
+
 @media (max-width:760px){
-  .prob-card{ padding:14px; }
+  .prob-card{ padding:15px 14px; }
+  .prob-work{ padding:13px 12px; }
   .prob-actions{ gap:6px; }
+  .prob-actions .prob-btn{ flex:1; }
+  .prob-dots{ margin-left:0; width:100%; }
+  .prob-log-row{ flex-direction:column; gap:3px; }
+  .prob-log-n{ width:auto; }
 }

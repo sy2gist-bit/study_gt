@@ -309,43 +309,25 @@
   // 주소줄에 들어가고, 아티팩트판에서는 db 경로의 한 칸이 되어 한글이면 저장이
   // 거부된다(경로 문법이 A-Za-z0-9_-.~:@+ 만 허용). 두 판의 규칙을 같게 둔다.
   // 화면에 보이는 것은 meta.title 이라 id 가 영문이어도 달라지는 것은 없다.
-  // 자료 안의 연습문제를 찾아 풀이까지 만든다. 없으면 빈 배열이 와서 이 단계는
-  // 결과에 아무것도 남기지 않는다 — 연습문제가 없는 자료가 더 많기 때문이다.
+  /* 자료 안의 연습문제를 찾아 풀이까지 만든다. 없으면 빈 배열이 와서 이 단계는
+     결과에 아무것도 남기지 않는다 — 연습문제가 없는 자료가 더 많기 때문이다.
+
+     이 단계만은 실패해도 생성 전체를 깨뜨리지 않는다. 다섯 단계를 다 통과하고
+     마지막 선택 단계에서 넘어지면 처음부터 다시 하게 되는데, 그건 얻는 것에
+     비해 잃는 게 너무 크다. 실패하면 연습문제 없이 완성한다. */
   function stageProblems(opts, sourceJson) {
-    var sys = "당신은 학습 자료에 실린 연습문제를 찾아 풀이를 쓰는 도구입니다. " +
-      "원문에 없는 문제를 지어내지 않고, 계산을 건너뛰지 않습니다.";
-    var prompt = "원문(JSON): " + JSON.stringify(sourceJson) + "\n\n" +
-      "이 원문에 **연습문제·예제·Problems·Exercises** 가 들어 있으면 찾아서 풀이를 쓰세요.\n" +
-      "그런 문제가 없으면 빈 배열을 돌려주세요 — 없는 문제를 만들어내지 마세요.\n\n" +
-      '출력 스키마: {"problems":[{"n":"문제 번호(원문 표기 그대로, 없으면 null)",' +
-      '"question":"문제 본문(원문 그대로)","given":"주어진 값·조건(없으면 null)",' +
-      '"hint":"어떤 개념·식으로 접근하는지 한 문장","steps":["① 쓰는 식과 대입하는 숫자","② ..."],' +
-      '"answer":"단위까지 포함한 최종 답","source":"textbook 또는 derived"}]}\n\n' +
-      "풀이 규칙:\n" +
-      "- steps 에 **쓰는 식과 대입하는 숫자를 전부** 적으세요. 암산으로 건너뛰면 대조할 수가 없습니다.\n" +
-      "- 단위를 매 단계 붙이세요.\n" +
-      "- source 는 원문에 답이 실려 있으면 \"textbook\", 직접 푼 것이면 \"derived\" 로 적으세요.\n" +
-      "- 문제에 주어지지 않은 값이 필요하면 지어내지 말고, hint 에 무엇이 더 필요한지 적고 " +
-      "steps 는 거기까지만 쓰세요.\n" +
-      "- 자신 없는 부분은 steps 안에 자신 없다고 적으세요. 틀린 답을 확신에 차서 쓰는 것이 가장 나쁩니다.\n" + RULES;
-    return callModelJson({ apiKey: opts.apiKey, model: opts.model, system: sys, content: prompt, maxTokens: opts.maxTokens, signal: opts.signal }, opts.onNote);
+    var P = prompts();
+    return callModelJson({
+      apiKey: opts.apiKey, model: opts.model, system: P.SYS.problems,
+      content: P.problemsPrompt(JSON.stringify(sourceJson)),
+      maxTokens: opts.maxTokens, signal: opts.signal
+    }, opts.onNote);
   }
 
-  // 연습문제 모듈을 modules 뒤에 덧붙인다. category 는 어댑터에 실제로 있는 것 중에서 고른다.
   function appendProblemModule(modulesJson, problems, adapter) {
-    if (!problems || !problems.length) return;
-    var ids = (adapter.moduleCategories || []).map(function (c) { return c.id; });
-    var cat = ["qa", "prob", "exercise", "trap", "concept"].filter(function (c) { return ids.indexOf(c) >= 0; })[0] || ids[0];
-    if (!cat) return;
-    modulesJson.modules = (modulesJson.modules || []).concat([{
-      id: "mprob",
-      category: cat,
-      title: "연습문제 풀이",
-      blocks: [
-        { type: "callout", tone: "blue", text: "먼저 스스로 풀어보고, 막힐 때만 힌트를 여세요. <b>“검산 필요”</b> 표시가 붙은 문제는 원문에 답이 없어 직접 푼 것이라 반드시 확인하세요." },
-        { type: "problemSet", items: problems }
-      ]
-    }]);
+    var mod = prompts().problemModule(problems, adapter);
+    if (!mod) return;
+    modulesJson.modules = (modulesJson.modules || []).concat([mod]);
   }
 
   function slugify(s) {
@@ -410,6 +392,24 @@
       return stageModules({ apiKey: opts.apiKey, model: opts.model, maxTokens: startTokens, onNote: progress, signal: opts.signal }, sourceJson, adapterResolved);
     }).then(function (mods) {
       modulesJson = mods;
+      progress("연습문제 찾는 중… (선택)");
+      return stageProblems({
+        apiKey: opts.apiKey, model: opts.model, maxTokens: startTokens,
+        onNote: progress, signal: opts.signal
+      }, sourceJson).then(function (res) {
+        var problems = (res && res.problems) || [];
+        if (problems.length) {
+          appendProblemModule(modulesJson, problems, adapterResolved);
+          progress("연습문제 " + problems.length + "개를 찾았습니다.");
+        } else {
+          progress("연습문제는 없는 자료입니다 — 건너뜁니다.");
+        }
+      }, function (e) {
+        // 중단 요청만은 그대로 올려 보낸다. 나머지 실패는 삼킨다.
+        if (e && (e.name === "AbortError" || /중단/.test(e.message || ""))) throw e;
+        progress("※ 연습문제 단계를 건너뜁니다 — " + ((e && e.message) || e));
+      });
+    }).then(function () {
       progress("플래시카드 작성 중… (4/5)");
       return stageCards({ apiKey: opts.apiKey, model: opts.model, maxTokens: startTokens, onNote: progress, signal: opts.signal }, sourceJson, modulesJson, adapterResolved);
     }).then(function (cards) {
@@ -445,9 +445,36 @@
     });
   }
 
+  /* 생성 파이프라인 바깥에서 모델에게 한 번 물어보는 통로.
+     지금 쓰는 곳은 problem-solve.js 의 "다른 풀이로 한 번 더" 하나뿐이다.
+     JSON 을 기대하지 않고 글을 그대로 돌려준다 — 사람이 읽을 풀이이기 때문이다. */
+  function askText(prompt, opts) {
+    opts = opts || {};
+    return Promise.all([
+      global.StudyStorage.getSetting("anthropicApiKey"),
+      global.StudyStorage.getSetting("anthropicModel")
+    ]).then(function (r) {
+      if (!r[0]) throw new Error("저장된 API 키가 없습니다 — ‘새 자료로 만들기’ 에서 한 번 넣어 주세요.");
+      return callClaude({
+        apiKey: r[0], model: r[1] || DEFAULT_MODEL,
+        system: opts.system || "당신은 학습자의 연습문제 풀이를 돕는 도구입니다. 과정을 건너뛰지 않습니다.",
+        content: prompt, maxTokens: opts.maxTokens || 4096, signal: opts.signal
+      });
+    }).then(function (res) { return res.text; });
+  }
+
   global.StudyIngest = {
     generate: generate,
     extractAll: extractAll,
     DEFAULT_MODEL: DEFAULT_MODEL
   };
+
+  /* ask 는 **저장된 키가 있을 때만** 내건다. 늘 내걸어 두면 problem-solve.js 의
+     canAsk() 가 참이 되어 버튼은 뜨는데 누르면 "키가 없습니다" 만 나온다 —
+     없는 기능은 보이지 않는 편이 낫다. 저장소를 못 열면 조용히 없는 셈 친다. */
+  try {
+    global.StudyStorage.getSetting("anthropicApiKey").then(function (k) {
+      if (k) global.StudyIngest.ask = askText;
+    }, function () {});
+  } catch (e) { /* 저장소 없음 */ }
 })(window);

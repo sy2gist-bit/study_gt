@@ -456,7 +456,13 @@
         "<h2>" + B.esc(m.title) + "</h2>" +
         '<label class="chk"><input type="checkbox"' + (isDone ? " checked" : "") + '> 완료</label>');
       var body = B.el("div", "mod-body");
-      (m.blocks || []).forEach(function (b) { body.appendChild(B.renderBlock(b, { adapter: adapter })); });
+      (m.blocks || []).forEach(function (b, bi) {
+        // blockKey 는 연습문제 진도를 저장할 때 쓰는 자리표다. 모듈 안에서
+        // 블록 순서가 바뀌면 기록도 함께 옮겨가야 하므로 id+순번으로 잡는다.
+        body.appendChild(B.renderBlock(b, {
+          adapter: adapter, progress: progress, blockKey: m.id + "#" + bi
+        }));
+      });
       section.appendChild(head);
       section.appendChild(body);
       mount.appendChild(section);

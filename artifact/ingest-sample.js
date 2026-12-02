@@ -388,8 +388,37 @@
       });
     }).then(function (mods) {
       modulesJson = mods;
-      return saveStage("modules", { sourceJson: sourceJson, adapter: adapterResolved, adapterIsNew: adapterIsNew, modulesJson: mods }).then(function () { return mods; });
-    }).then(function (mods) {
+      /* 연습문제 (선택). 자료에 문제가 실려 있으면 "연습문제 풀이" 모듈을 하나
+         더 붙인다. 화면에서는 세 라운드를 거쳐야 정답이 열린다(blocks.js).
+
+         이 단계만은 실패해도 생성 전체를 깨뜨리지 않는다 — 네 단계를 통과하고
+         선택 단계에서 넘어져 처음부터 다시 하는 건 얻는 것에 비해 잃는 게 크다.
+         이어서 만들기로 들어온 경우엔 이미 modulesJson 안에 들어 있으니 건너뛴다. */
+      if (resume && resume.modulesJson) return null;
+      progress("연습문제 찾는 중… (선택)");
+      return ask(sample, {
+        system: P.SYS.problems,
+        prompt: P.problemsPrompt(JSON.stringify(trimSource(sourceJson, 1200))),
+        signal: opts.signal, onNote: progress
+      }).then(function (res) {
+        var problems = (res && res.problems) || [];
+        var mod = problems.length ? P.problemModule(problems, adapterResolved) : null;
+        if (mod) {
+          modulesJson.modules = (modulesJson.modules || []).concat([mod]);
+          progress("연습문제 " + problems.length + "개를 찾았습니다.");
+        } else {
+          progress("연습문제는 없는 자료입니다 — 건너뜁니다.");
+        }
+        return null;
+      }, function (e) {
+        // 중단 요청만은 그대로 올려 보낸다. 나머지 실패는 삼킨다.
+        if (e && (e.name === "AbortError" || /중단/.test(e.message || ""))) throw e;
+        progress("※ 연습문제 단계를 건너뜁니다 — " + ((e && e.message) || e));
+        return null;
+      });
+    }).then(function () {
+      return saveStage("modules", { sourceJson: sourceJson, adapter: adapterResolved, adapterIsNew: adapterIsNew, modulesJson: modulesJson });
+    }).then(function () {
       if (resume && resume.cardsJson) { progress("플래시카드 — 이미 끝남 (4/5)"); return resume.cardsJson; }
       progress("플래시카드 작성 중… (4/5)");
       var catIds = (adapterResolved.cardCategories || []).map(function (c) { return c.id; });
@@ -451,5 +480,19 @@
     });
   }
 
-  global.StudyIngest = { generate: generate, extractAll: extractAll };
+  /* 생성 파이프라인 바깥에서 보는 사람의 Claude 에게 한 번 물어보는 통로.
+     지금 쓰는 곳은 problem-solve.js 의 "다른 풀이로 한 번 더" 하나뿐이다.
+     JSON 을 기대하지 않고 글을 그대로 돌려준다 — 사람이 읽을 풀이이기 때문이다.
+     sample 은 system 인자를 따로 받지 않으므로 위의 ask() 와 같은 방식으로
+     본문 앞에 붙인다. */
+  function askText(prompt, opts) {
+    opts = opts || {};
+    return global.StudyRuntime.ready().then(function (rt) {
+      if (!rt || !rt.sample) throw new Error("이 화면에서는 Claude 에게 물어볼 수 없습니다.");
+      var sys = opts.system || "당신은 학습자의 연습문제 풀이를 돕는 도구입니다. 과정을 건너뛰지 않습니다.";
+      return rt.sample(sys + "\n\n" + prompt, { modelTier: "complex", signal: opts.signal });
+    }).then(function (res) { return (res && res.text) || ""; });
+  }
+
+  global.StudyIngest = { generate: generate, extractAll: extractAll, ask: askText };
 })(window);
