@@ -94,6 +94,14 @@
   }
 
   // ── 2. sample 호출 ─────────────────────────────────────
+  // 프롬프트 본문은 ingest-prompts.js 한 곳에 있다 — 정적 사이트판과 같은 글을
+  // 써야 양쪽 품질이 갈라지지 않는다. 스크립트 순서가 틀려도 터지지 않도록
+  // 불러올 때가 아니라 쓸 때 꺼낸다.
+  function prompts() {
+    var P = global.StudyPrompts;
+    if (!P) throw new Error("프롬프트 모듈(ingest-prompts.js)을 불러오지 못했습니다. 페이지를 새로고침 해보세요.");
+    return P;
+  }
   var RULES = "규칙(반드시 지킬 것): (1) 제공된 원문에 없는 사실·숫자·용어를 지어내지 않는다 — 모르면 비워두거나 생략한다. " +
     "(2) 원문을 요약해서 'original'에 넣지 않는다 — 원문 그대로 옮긴다. 쉬운 설명은 별도 필드에 쓴다. " +
     "(3) 글자가 불확실하면 [판독 불확실]로 표시하고 추측하지 않는다. " +
@@ -106,17 +114,157 @@
     }).join("\n\n");
   }
 
-  function ask(sample, opts) {
-    // opts: { system, prompt, images, signal, tier }
-    var input = opts.system ? (opts.system + "\n\n" + opts.prompt) : opts.prompt;
-    var o = { modelTier: opts.tier || "complex", signal: opts.signal };
-    if (opts.images && opts.images.length) o.images = opts.images;
-    return sample.json(input, o).catch(function (e) {
-      var code = e && e.code;
-      if (code === "not_granted") throw new Error("Claude 사용 권한이 거부되어 생성할 수 없습니다. 페이지의 권한 설정에서 허용한 뒤 다시 시도해주세요.");
-      if (code === "rate_limited") throw new Error("요청이 몰려 잠시 제한됐습니다. 조금 뒤에 다시 시도해주세요.");
-      throw new Error((e && e.message) || "생성 중 오류가 났습니다.");
+  // 모델이 코드펜스를 두르거나 앞뒤에 말을 붙여도 JSON 을 건져낸다.
+  function parseLoose(text) {
+    var t = String(text == null ? "" : text).trim();
+    var fence = /```(?:json)?\s*([\s\S]*?)```/i.exec(t);
+    if (fence) t = fence[1].trim();
+    var first = t.indexOf("{"), last = t.lastIndexOf("}");
+    if (first >= 0 && last > first) t = t.slice(first, last + 1);
+    return JSON.parse(t);
+  }
+
+  function wait(ms, signal) {
+    return new Promise(function (res, rej) {
+      var id = setTimeout(res, ms);
+      if (signal) signal.addEventListener("abort", function () { clearTimeout(id); var e = new Error("aborted"); e.name = "AbortError"; rej(e); });
     });
+  }
+
+  /* ask — 한 단계를 모델에 묻고 JSON 으로 받는다.
+
+     5단계를 연달아 부르므로 한 번의 실패가 전체를 날린다. 그래서 여기서 되도록
+     살려낸다. sample.json 대신 sample() 로 글을 받아 직접 파싱하는 이유도 같다 —
+     실패했을 때 원문을 쥐고 있어야 "JSON 만 다시" 라고 되물을 수 있다.
+
+     되살리는 경우: JSON 이 아닐 때(최대 2회 되물음), 요청이 몰렸을 때(기다렸다
+     최대 2회), 일시적 오류(1회). 되살리지 않는 경우: 사용자가 중단했을 때,
+     권한이 거부됐을 때 — 다시 물어도 같은 답이 온다. */
+  function ask(sample, opts) {
+    var input = opts.system ? (opts.system + "\n\n" + opts.prompt) : opts.prompt;
+    var note = opts.onNote || function () {};
+    var MAX_JSON_RETRY = 2, MAX_RATE_RETRY = 2, MAX_TRANSIENT_RETRY = 1;
+
+    function attempt(extra, jsonTries, rateTries, transientTries) {
+      var o = { modelTier: opts.tier || "complex", signal: opts.signal };
+      if (opts.images && opts.images.length) o.images = opts.images;
+      var body = extra ? (input + extra) : input;
+
+      return sample(body, o).then(function (res) {
+        var text = (res && res.text) || "";
+        try {
+          // 동결된 값이 섞여 들어오지 않도록 파싱 결과를 그대로 쓴다(JSON.parse 결과는 자유롭다).
+          return parseLoose(text);
+        } catch (parseErr) {
+          if (jsonTries >= MAX_JSON_RETRY) {
+            console.warn("[ingest] JSON 파싱 실패:", parseErr, text.slice(0, 500));
+            throw new Error("모델이 돌려준 응답을 읽지 못했습니다(JSON 형식이 아님). 자료를 조금 줄여서 다시 시도해보세요.");
+          }
+          note("응답이 JSON으로 안 읽혀서 다시 요청 중… (" + (jsonTries + 1) + "/" + MAX_JSON_RETRY + ")");
+          // 분량 목표를 올린 뒤로는 "JSON 이 아니다" 의 상당수가 사실은 길이 초과로
+          // 중간에 잘린 응답이다. 그래서 줄일 곳을 같이 알려준다.
+          return attempt(
+            "\n\n(이전 응답이 유효한 JSON이 아니었습니다. 설명도 코드펜스도 없이 JSON 객체 하나만 출력하세요. " +
+            "응답이 길어서 잘린 것이라면 도식 SVG의 장식을 덜어내고 분량 목표를 조금 낮춰서라도 " +
+            "**끝까지 닫힌** JSON 하나로 출력하세요 — 잘린 응답은 통째로 버려집니다.)",
+            jsonTries + 1, rateTries, transientTries
+          );
+        }
+      }, function (e) {
+        var code = e && e.code;
+        if ((e && e.name === "AbortError") || code === "aborted") throw e;
+        if (code === "not_granted") {
+          throw new Error("Claude 사용 권한이 거부되어 생성할 수 없습니다. 페이지의 권한 설정에서 허용한 뒤 다시 시도해주세요.");
+        }
+        if (code === "rate_limited") {
+          if (rateTries >= MAX_RATE_RETRY) throw new Error("요청이 몰려 제한됐습니다. 몇 분 뒤에 다시 시도해주세요.");
+          var backoff = 4000 * (rateTries + 1);
+          note("요청이 몰려 " + Math.round(backoff / 1000) + "초 기다렸다 다시 시도합니다… (" + (rateTries + 1) + "/" + MAX_RATE_RETRY + ")");
+          return wait(backoff, opts.signal).then(function () { return attempt(extra, jsonTries, rateTries + 1, transientTries); });
+        }
+        if (transientTries < MAX_TRANSIENT_RETRY) {
+          note("일시적인 오류라 한 번 더 시도합니다…");
+          return wait(1500, opts.signal).then(function () { return attempt(extra, jsonTries, rateTries, transientTries + 1); });
+        }
+        throw new Error((e && e.message) || "생성 중 오류가 났습니다.");
+      });
+    }
+
+    return attempt("", 0, 0, 0);
+  }
+
+  // 어댑터 단계가 실패했을 때 쓸 기본 설정. 과목을 모르는 중립적인 구성이라
+  // 어떤 자료에 붙여도 화면이 깨지지 않는다 — 나중에 사용자가 바꿀 수 있다.
+  function defaultAdapter(mode) {
+    var exam = (mode || "exam") !== "presentation";
+    return {
+      id: "general",
+      label: "일반",
+      tabLabels: { guide: "학습법", read: "자료 읽기", study: "학습자료", cards: "카드 암기", output: exam ? "시험 리허설" : "발표 리허설" },
+      stageTags: ["0단계", "1단계", "2단계", "3단계", "4단계"],
+      assistLabelDefault: "쉬운 말 풀이",
+      cardCategories: [
+        { id: "concept", label: "개념", color: "blue" },
+        { id: "term", label: "용어", color: "blue" },
+        { id: "number", label: "수치", color: "orange" },
+        { id: "trap", label: "함정", color: "red" }
+      ],
+      moduleCategories: [
+        { id: "concept", color: "blue" }, { id: "num", color: "orange" },
+        { id: "fig", color: "teal" }, { id: "qa", color: "teal" }, { id: "trap", color: "red" }
+      ],
+      notation: [],
+      outputMode: exam ? "exam" : "presentation",
+      readingLevel: "general"
+    };
+  }
+
+  // 마지막 단계(표지·학습법·리허설)가 실패해도 앞 네 단계의 결과는 살린다.
+  // 여기까지 오는 데 이미 네 번을 물었으므로, 통째로 버리는 것이 가장 나쁘다.
+  function fallbackFinal(fileNames, modulesJson, mode) {
+    var name = (fileNames && fileNames[0]) || "학습 자료";
+    var title = String(name).replace(/\.[^.]+$/, "").slice(0, 60) || "학습 자료";
+    var mods = (modulesJson && modulesJson.modules) || [];
+    return {
+      meta: {
+        eyebrow: "자동 생성", title: title, subtitle: "업로드한 자료로 만든 학습 콘텐츠입니다.",
+        sourceRef: String(name), oneLiner: "이 자료의 핵심을 모듈과 카드로 정리했습니다.",
+        pills: ["모듈 " + mods.length + "개"], estimatedMinutes: Math.max(20, mods.length * 15)
+      },
+      guide: {
+        headline: "이렇게 공부하세요",
+        intro: "학습법 안내를 만들지 못해 기본 순서를 넣었습니다. 모듈을 훑은 뒤 카드로 반복하세요.",
+        steps: [
+          { n: 1, title: "학습자료 훑어보기", minutes: 15, body: "먼저 모듈 전체를 빠르게 넘겨 구조를 잡으세요.", links: mods.length ? [{ tab: "study", anchor: mods[0].id, label: "→ 첫 모듈로" }] : [] },
+          { n: 2, title: "원문과 대조하며 읽기", minutes: 25, body: "원문 읽기 탭에서 문단마다 확인하세요.", links: [] },
+          { n: 3, title: "카드로 반복", minutes: 20, body: "카드 암기 탭에서 돌리세요. 틀린 카드는 원문 보기로 돌아갑니다.", links: [] }
+        ],
+        closingCallout: "이 안내는 자동 생성이 실패해 기본값으로 채운 것입니다. 모듈과 카드는 정상입니다."
+      },
+      output: { title: "리허설", targetMinutes: 10, segments: [] }
+    };
+  }
+
+  // 뒤 단계로 갈수록 보내는 양이 불어난다(원문 + 모듈 + 카드). 뒤 단계가 실제로
+  // 필요한 것은 구조이지 원문 전체가 아니므로, original 을 잘라 보낸다 —
+  // 응답이 잘려 JSON 이 깨지는 것을 줄이고 시간도 아낀다.
+  function trimSource(src, keep) {
+    try {
+      return {
+        sections: (src.sections || []).map(function (s) {
+          return {
+            id: s.id, navLabel: s.navLabel, title: s.title,
+            paragraphs: (s.paragraphs || []).map(function (p) {
+              return {
+                id: p.id, tag: p.tag,
+                original: String(p.original || "").slice(0, keep),
+                assist: p.assist, guide: p.guide, sourceSpan: p.sourceSpan
+              };
+            })
+          };
+        })
+      };
+    } catch (e) { return src; }
   }
 
   // ── 3. 5단계 파이프라인 ────────────────────────────────
@@ -125,10 +273,32 @@
     var sample = opts.sample;
     if (!sample) return Promise.reject(new Error("이 화면에서는 Claude에 물어볼 수 없습니다. Claude 계정으로 로그인한 상태인지 확인해주세요."));
 
-    var adapterResolved, sourceJson, modulesJson, cardsJson, images = [];
+    var P = prompts(), plan = null;
+    var adapterResolved, adapterIsNew = false, sourceJson, modulesJson, cardsJson, images = [];
+    var partial = false;
+    var fileNames = Array.prototype.map.call(opts.files || [], function (f) { return f.name; });
 
-    progress("자료에서 원문 추출 중…");
-    return extractAll(opts.files, opts.pageSelection).then(function (fragments) {
+    // 이어서 만들기: 앞서 끊긴 초안이 있으면 끝난 단계는 건너뛴다.
+    // Claude 사용 한도에 걸려 중간에 멈춰도 다음에 이어 붙일 수 있게 하는 장치다.
+    var resume = opts.resume || null;
+    var draftId = (resume && resume.id) || global.StudyRuntime.safeId(fileNames[0] || "draft", "draft-");
+
+    function saveStage(stage, patch) {
+      var d = Object.assign({ id: draftId, stage: stage, files: fileNames, mode: opts.mode, targetDate: opts.targetDate }, patch);
+      // 저장이 실패해도 생성은 계속된다 — 초안은 보조 장치일 뿐이다.
+      return global.StudyStorage.saveDraft(d).then(function (ok) {
+        if (ok === false && !saveStage.warned) {
+          saveStage.warned = true;
+          progress("※ 자료가 커서 중간 저장을 못 했습니다 — 중단되면 처음부터 다시 해야 합니다.");
+        }
+        return patch;
+      }, function () { return patch; });
+    }
+
+    progress(resume ? "이어서 만들기 — 끝난 단계는 건너뜁니다…" : "자료에서 원문 추출 중…");
+    return Promise.resolve().then(function () {
+      if (resume && resume.sourceJson) { progress("원문 구조화 — 이미 끝남 (1/5)"); return resume.sourceJson; }
+      return extractAll(opts.files, opts.pageSelection).then(function (fragments) {
       if (!fragments.length) throw new Error("추출된 내용이 없습니다.");
       images = fragments.filter(function (f) { return f.type === "image" && f.blob; }).map(function (f) { return f.blob; });
       var body = fragmentsToText(fragments);
@@ -140,10 +310,16 @@
           '{"sections":[{"id":"s1","navLabel":"짧은 제목","title":"섹션 제목","paragraphs":[' +
           '{"id":"s1-p1","tag":"문단 표시(예: 본문 ①)","original":"원문 그대로","assist":"쉬운 말 풀이(중학생도 이해할 수준)","guide":"이 문단이 왜 중요한지 1~2문장","sourceSpan":{"page":<라벨의 페이지 번호 또는 null>,"line":null}}' +
           "]}]}\n" + RULES,
-        images: images, signal: opts.signal
+        images: images, signal: opts.signal, onNote: progress
+      });
       });
     }).then(function (src) {
       sourceJson = src;
+      // 원문 분량에서 모듈·블록·도식·카드의 목표치를 뽑는다(ingest-prompts.js).
+      plan = P.planOf(src);
+      return saveStage("source", { sourceJson: src }).then(function () { return src; });
+    }).then(function (src) {
+      if (resume && resume.adapter) { progress("과목 어댑터 — 이미 끝남 (2/5)"); return { choice: "existing", id: resume.adapter.id, __resumed: resume.adapter }; }
       progress("과목 어댑터 결정 중… (2/5)");
       var titles = (src.sections || []).map(function (s) { return s.title; }).join(", ");
       var existing = (opts.existingAdapters || []).map(function (a) {
@@ -160,70 +336,84 @@
           '"cardCategories":[{"id":"concept","label":"개념","color":"blue"},{"id":"term","label":"용어","color":"blue"},{"id":"number","label":"수치","color":"orange"},{"id":"trap","label":"함정","color":"red"}],' +
           '"moduleCategories":[{"id":"concept","color":"blue"},{"id":"trap","color":"red"}],"notation":[],"outputMode":"' + (opts.mode || "exam") + '","readingLevel":"middle"}}\n' +
           "color 값은 blue/orange/teal/red/gray 중에서만 고르세요. 다른 설명 없이 JSON만 출력하세요.",
-        signal: opts.signal
+        signal: opts.signal, onNote: progress
       });
+    }).catch(function (e) {
+      // 어댑터 단계는 UI 설정을 고르는 일이라, 실패했다고 앞 단계까지 버릴 이유가 없다.
+      // 기존 어댑터가 있으면 그중 하나를, 없으면 기본 설정을 쓴다.
+      if (e && e.name === "AbortError") throw e;
+      progress("과목 설정을 못 정해서 기본값으로 진행합니다…");
+      var pick = (opts.existingAdapters || [])[0];
+      return { choice: pick ? "existing" : "new", id: pick && pick.id, adapter: pick ? null : defaultAdapter(opts.mode) };
     }).then(function (choice) {
-      if (choice && choice.choice === "existing") {
-        adapterResolved = (opts.existingAdapters || []).filter(function (a) { return a.id === choice.id; })[0];
-        if (!adapterResolved) throw new Error("모델이 존재하지 않는 어댑터 id를 골랐습니다: " + choice.id);
-        adapterResolved._isNew = false;
+      // 어댑터 객체에는 아무것도 덧붙이지 않는다. 모델이 준 것도(sample 반환값),
+      // 저장소에서 꺼낸 것도(db 스냅샷) 동결돼 있어서 필드 하나 붙이는 것만으로
+      // "object is not extensible" 로 터진다. 그래서 항상 복사본을 만들고,
+      // "새로 만든 것인가" 는 객체 밖 변수로 들고 간다.
+      if (choice && choice.__resumed) {
+        adapterResolved = Object.assign({}, choice.__resumed);
+        adapterIsNew = !!(resume && resume.adapterIsNew);
+      } else if (choice && choice.choice === "existing") {
+        var found = (opts.existingAdapters || []).filter(function (a) { return a.id === choice.id; })[0];
+        if (!found) throw new Error("모델이 존재하지 않는 어댑터 id를 골랐습니다: " + choice.id);
+        adapterResolved = Object.assign({}, found);
+        adapterIsNew = false;
       } else {
-        adapterResolved = choice && choice.adapter;
-        if (!adapterResolved || typeof adapterResolved !== "object") {
+        var cand = choice && choice.adapter;
+        if (!cand || typeof cand !== "object") {
           throw new Error('모델이 과목 어댑터를 형식에 맞게 돌려주지 않았습니다 (choice="' + (choice && choice.choice) + '"). 다시 시도해보세요.');
         }
-        if (!adapterResolved.id || typeof adapterResolved.id !== "string") {
+        if (!cand.id || typeof cand.id !== "string") {
           throw new Error("모델이 만든 과목 어댑터에 id가 없습니다. 다시 시도해보세요.");
         }
+        adapterResolved = Object.assign({}, cand);
         // 프롬프트로 "영문 소문자-하이픈 id" 를 부탁하지만 강제되지는 않는다.
         // 한글이 섞여 오면 db 경로로 못 쓰므로 여기서 좁힌다 — 화면에 보이는 것은
         // adapter.label 이라 id 가 바뀌어도 사용자에게 달라지는 것은 없다.
         if (!global.StudyRuntime.isValidId(adapterResolved.id)) {
           adapterResolved.id = global.StudyRuntime.safeId(adapterResolved.label || adapterResolved.id, "subj-");
         }
-        adapterResolved._isNew = true;
+        adapterIsNew = true;
       }
+      // 어댑터까지 정한 것도 저장해 둔다 — 안 그러면 여기서 멈출 때 1·2단계를 다시 해야 한다.
+      return saveStage("adapter", { sourceJson: sourceJson, adapter: adapterResolved, adapterIsNew: adapterIsNew }).then(function () {
+      if (resume && resume.modulesJson) { progress("학습 모듈 — 이미 끝남 (3/5)"); return resume.modulesJson; }
       progress("학습 모듈 작성 중… (3/5)");
       var catIds = (adapterResolved.moduleCategories || []).map(function (c) { return c.id; });
       return ask(sample, {
-        system: "당신은 원문을 바탕으로 학습 모듈을 설계하는 도구입니다. 원문에 없는 내용은 추가하지 않습니다.",
-        prompt: "원문(JSON): " + JSON.stringify(sourceJson) + "\n\n" +
-          "이 원문을 바탕으로 학습 모듈을 설계하세요. 모듈 개수와 분량은 원문 분량에 비례해야 합니다 — 짧은 자료를 억지로 늘리지 마세요.\n" +
-          "그림·도식·표로 정리하는 데 공을 들이세요. 흐름·순환·구조 관계는 diagram(인라인 SVG)으로, 3개 이상 항목의 비교나 외울 숫자 모음은 table 로, 원문의 그림은 figureCard 로 옮기세요. " +
-          "SVG 는 viewBox 폭을 680~720으로 잡고 글자는 14~17 단위로 쓰며, 색은 var(--ink)/var(--blue) 같은 CSS 변수만 씁니다(하드코딩한 색은 다크 모드에서 사라집니다).\n" +
-          "사용 가능한 module category: " + JSON.stringify(catIds) + "\n" +
-          "블록 타입은 이 9개만 사용: prose({text}), list({ordered,items}), callout({tone:blue|teal|null,text}), termGrid({items:[{name,def}]}), " +
-          "equation({num,expr,meaning — meaning 필수}), table({columns,rows,highlightRows}), figureCard({items:[{tag,caption,imageUri:null,takeaway}]}), qaList({items:[{q,a}]}), diagram({svg,caption}).\n" +
-          '출력 스키마: {"modules":[{"id":"m1","category":"<위 카테고리 중 하나>","title":"...","blocks":[...]}]}\n' + RULES,
-        signal: opts.signal
+        system: P.SYS.modules,
+        prompt: P.modulesPrompt(JSON.stringify(trimSource(sourceJson, 1200)), catIds, plan, opts.mode),
+        signal: opts.signal, onNote: progress
+      });
       });
     }).then(function (mods) {
       modulesJson = mods;
+      return saveStage("modules", { sourceJson: sourceJson, adapter: adapterResolved, adapterIsNew: adapterIsNew, modulesJson: mods }).then(function () { return mods; });
+    }).then(function (mods) {
+      if (resume && resume.cardsJson) { progress("플래시카드 — 이미 끝남 (4/5)"); return resume.cardsJson; }
       progress("플래시카드 작성 중… (4/5)");
       var catIds = (adapterResolved.cardCategories || []).map(function (c) { return c.id; });
       return ask(sample, {
-        system: "당신은 능동회상(active recall)용 플래시카드를 설계하는 도구입니다. 원문에 없는 내용은 추가하지 않습니다.",
-        prompt: "원문: " + JSON.stringify(sourceJson) + "\n\n모듈: " + JSON.stringify(modulesJson) + "\n\n" +
-          "이를 바탕으로 플래시카드를 만드세요. 카드 개수는 원문 분량에 비례하게(짧은 자료는 5~15장 정도) — 억지로 늘리지 마세요.\n" +
-          "사용 가능한 card category: " + JSON.stringify(catIds) + "\n" +
-          '출력 스키마: {"cards":[{"id":"c1","category":"<카테고리>","priority":"core|normal","q":"...","a":"...","conceptId":"<이 카드를 뽑아낸 module id — 반드시 채울 것>","sourceSpan":{"page":<원문의 sourceSpan.page 참고 또는 null>,"line":null}}]}\n' +
-          "conceptId 는 빠짐없이 채우세요 — 틀렸을 때 돌아갈 모듈을 가리키는 값이라 비면 '원문 보기' 버튼이 뜨지 않습니다.\n" +
-          "priority 는 시험에 가장 자주 나올 핵심만 core로(전체의 2할 안팎), 나머지는 normal로 표시하세요.\n" + RULES,
-        signal: opts.signal
+        system: P.SYS.cards,
+        prompt: P.cardsPrompt(JSON.stringify(trimSource(sourceJson, 500)), JSON.stringify(modulesJson), catIds, plan),
+        signal: opts.signal, onNote: progress
       });
     }).then(function (cards) {
       cardsJson = cards;
+      return saveStage("cards", { sourceJson: sourceJson, adapter: adapterResolved, adapterIsNew: adapterIsNew, modulesJson: modulesJson, cardsJson: cards }).then(function () { return cards; });
+    }).then(function (cards) {
       progress("학습법·리허설 정리 중… (5/5)");
       return ask(sample, {
-        system: "당신은 학습 가이드(0단계)와 리허설 대본을 설계하는 도구입니다. 원문에 없는 내용은 추가하지 않습니다.",
-        prompt: "원문: " + JSON.stringify(sourceJson) + "\n\n모듈: " + JSON.stringify(modulesJson) + "\n\n카드: " + JSON.stringify(cardsJson) + "\n\n" +
-          'output.mode = "' + (opts.mode || "exam") + '" 로 고정합니다.\n' +
-          '출력 스키마: {"meta":{"eyebrow":"...","title":"...","subtitle":"...","sourceRef":"자료 출처(파일명 등)","oneLiner":"이 내용을 한 문장으로 — <b>강조</b> 가능","pills":["...","...","..."],"estimatedMinutes":<정수>},' +
-          '"guide":{"headline":"...","intro":"...","steps":[{"n":1,"title":"...","minutes":<정수>,"body":"...","links":[{"tab":"study","anchor":"<module id>","label":"..."}]}],"closingCallout":"..."},' +
-          '"output":{"title":"...","targetMinutes":<정수>,"segments":[{"time":"0:00","title":"...","script":"...","keywords":["...","..."]}]}}\n' +
-          "meta.title 과 meta.eyebrow 에는 HTML 태그도 &amp; 같은 엔티티도 쓰지 마세요 — 글자 그대로 보입니다.\n" +
-          "guide.steps 는 5~6개, 그림/개요 먼저 보기 → 압축 읽기 → 가리고 맞히기 → 카드 암기 → 예상문제 점검 순서를 따르세요. " + RULES,
-        signal: opts.signal
+        system: P.SYS.final,
+        prompt: P.finalPrompt(JSON.stringify(trimSource(sourceJson, 300)), JSON.stringify(modulesJson), JSON.stringify(cardsJson), opts.mode),
+        signal: opts.signal, onNote: progress
+      }).catch(function (e) {
+        // 여기까지 네 번을 물었다. 표지·학습법을 못 만들었다고 그걸 전부 버리는 것이
+        // 가장 나쁘다 — 기본값으로 채워서라도 모듈과 카드는 건진다.
+        if (e && e.name === "AbortError") throw e;
+        progress("학습법 안내를 만들지 못해 기본값으로 채웁니다 — 모듈과 카드는 그대로입니다.");
+        partial = true;
+        return fallbackFinal(fileNames, modulesJson, opts.mode);
       });
     }).then(function (final) {
       // id 는 db 경로의 한 칸이 되므로 ASCII 로만 만든다 (StudyRuntime.safeId 참고).
@@ -242,16 +432,22 @@
         cards: cardsJson.cards,
         output: Object.assign({ mode: opts.mode || "exam" }, final.output)
       };
+      // 모델을 또 부르지 않고 결과만 세어 본다. 얇은 곳이 있으면 말해 준다.
+      P.review(content, plan).forEach(function (n) { progress("※ " + n); });
+
       progress("저장 중…");
-      var p = global.StudyStorage.saveContent(content);
-      if (adapterResolved._isNew) {
-        p = p.then(function () {
-          var a = Object.assign({}, adapterResolved);
-          delete a._isNew;
-          return global.StudyStorage.saveAdapter(a);
-        });
-      }
-      return p.then(function () { return content; });
+      // 어댑터를 먼저 저장한다 — 자료만 저장되고 어댑터가 빠지면 그 자료는 열리지 않는다.
+      var p = adapterIsNew
+        ? Promise.resolve(global.StudyStorage.saveAdapter(adapterResolved))
+            .then(function () { return global.StudyStorage.saveContent(content); })
+        : Promise.resolve(global.StudyStorage.saveContent(content));
+      // 본 저장이 끝났으니 초안은 지운다. 실패해도 본 결과에는 영향이 없다.
+      return p.then(function () {
+        return global.StudyStorage.deleteDraft(draftId).catch(function () {});
+      }).then(function () {
+        content.__partial = partial;
+        return content;
+      });
     });
   }
 

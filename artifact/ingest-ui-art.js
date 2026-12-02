@@ -30,7 +30,7 @@
         // 그래서 확인 절차를 모달 안에 직접 만든다.
         var foot = modal.querySelector(".ingest-foot");
         if (foot && !foot.querySelector(".ing-confirm")) {
-          var c = el("div", "ing-confirm", '<span>진행 중입니다. 지금 중단할까요? 지금까지 만든 내용은 저장되지 않습니다.</span>');
+          var c = el("div", "ing-confirm", '<span>진행 중입니다. 지금 중단할까요? 끝난 단계까지는 저장되어 있어, 다음에 열면 <b>이어서 만들기</b>로 계속할 수 있습니다.</span>');
           var yes = el("button", "btn-primary", "중단");
           var no = el("button", "btn-ghost", "계속");
           yes.type = "button"; no.type = "button";
@@ -81,6 +81,7 @@
           '<p class="ing-hint">PDF·사진·텍스트를 올리면 <b>여러분의 Claude</b>가 읽고 학습 콘텐츠로 바꿉니다. API 키는 필요 없습니다.</p>' +
           '<label class="ing-field"><span>학습 자료 파일 <span class="ing-optional">(PDF · JPG/PNG · TXT · MD, 여러 개 가능)</span></span>' +
           '<input type="file" id="ing-files" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.gif,.txt,.md,.markdown"></label>' +
+          '<div id="ing-resume"></div>' +
           '<div id="ing-range"></div>' +
           '<div class="ing-row">' +
             '<label class="ing-field ing-inline"><span>학습 목적</span><select id="ing-mode"><option value="exam">시험 대비</option><option value="presentation">발표 준비</option></select></label>' +
@@ -96,6 +97,35 @@
       modal.querySelector(".ingest-close").addEventListener("click", requestClose);
       modal.querySelector("#ing-cancel").addEventListener("click", requestClose);
 
+      // 만들다 끊긴 것이 있으면 이어서 만들 수 있게 한다.
+      // Claude 사용 한도에 걸려 멈췄을 때 처음부터 다시 하지 않아도 되는 장치다.
+      var resumeWith = null;
+      var resumeBox = modal.querySelector("#ing-resume");
+      global.StudyStorage.listDrafts().then(function (drafts) {
+        if (!drafts || !drafts.length) return;
+        drafts.sort(function (a, b) { return String(b.savedAt || "").localeCompare(String(a.savedAt || "")); });
+        var STEP = { source: "원문 구조화까지", adapter: "과목 설정까지", modules: "학습 모듈까지", cards: "플래시카드까지" };
+        resumeBox.innerHTML = '<p class="ing-hint"><b>만들다 멈춘 것이 있습니다.</b> 이어서 만들면 끝난 단계는 다시 묻지 않습니다.</p>';
+        drafts.slice(0, 3).forEach(function (d) {
+          var row = el("div", "ing-field");
+          var name = (d.files && d.files[0]) || d.id;
+          var when = String(d.savedAt || "").slice(0, 16).replace("T", " ");
+          row.innerHTML = '<span>' + B.esc(name) + ' — ' + B.esc(STEP[d.stage] || d.stage) + ' 완료 · ' + B.esc(when) + "</span>";
+          var go = el("button", "btn-ghost", "이어서 만들기");
+          var drop = el("button", "btn-ghost", "버리기");
+          go.type = "button"; drop.type = "button";
+          go.addEventListener("click", function () {
+            resumeWith = d;
+            resumeBox.innerHTML = '<p class="ing-hint">✓ <b>' + B.esc(name) + '</b> 를 이어서 만듭니다. 파일을 다시 고르지 않아도 됩니다.</p>';
+          });
+          drop.addEventListener("click", function () {
+            global.StudyStorage.deleteDraft(d.id).then(function () { row.remove(); });
+          });
+          row.appendChild(go); row.appendChild(drop);
+          resumeBox.appendChild(row);
+        });
+      }).catch(function () {});
+
       // 책 한 권을 통째로 넣었을 때 쪽 범위·챕터를 고르는 칸
       var ranger = global.StudyPdfRangeUI ? global.StudyPdfRangeUI.mount(modal.querySelector("#ing-range")) : null;
       if (ranger) {
@@ -108,7 +138,9 @@
         var files = modal.querySelector("#ing-files").files;
         var errBox = modal.querySelector("#ing-error");
         errBox.hidden = true;
-        if (!files || !files.length) { errBox.hidden = false; errBox.textContent = "파일을 1개 이상 선택하세요."; return; }
+        if ((!files || !files.length) && !(resumeWith && resumeWith.sourceJson)) {
+          errBox.hidden = false; errBox.textContent = "파일을 1개 이상 선택하세요."; return;
+        }
         if (!rt.canStore) { errBox.hidden = false; errBox.textContent = "로그인한 상태에서만 저장할 수 있습니다."; return; }
 
         var wantShare = modal.querySelector("#ing-share").checked;
@@ -132,6 +164,7 @@
           mode: modal.querySelector("#ing-mode").value,
           targetDate: modal.querySelector("#ing-date").value || null,
           existingAdapters: adapters,
+          resume: resumeWith,
           onProgress: addStep,
           signal: ac ? ac.signal : undefined
         }).then(function (content) {
@@ -147,7 +180,13 @@
           setRunning(false); controller.current = null;
           if (err && err.name === "AbortError") return;
           errBox.hidden = false;
-          errBox.textContent = (err && err.message) || String(err);
+          var msg = (err && err.message) || String(err);
+          if (/한도|rate|limit/i.test(msg)) {
+            msg = "Claude 사용 한도에 걸렸습니다. 끝난 단계까지는 저장되어 있으니, 한도가 풀린 뒤 이 창을 다시 열어 \"이어서 만들기\"를 누르면 계속됩니다. 그동안 이미 있는 자료는 그대로 공부하실 수 있습니다.";
+          } else {
+            msg += " — 끝난 단계까지는 저장되어 있어, 다시 열면 \"이어서 만들기\"로 계속할 수 있습니다.";
+          }
+          errBox.textContent = msg;
         });
       });
     }

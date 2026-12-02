@@ -227,6 +227,47 @@
     });
   }
 
+  /* ── 만들다 만 것(초안) ────────────────────────────────
+     생성은 모델을 다섯 번 부른다. 중간에 Claude 사용 한도에 걸리거나 창을 닫으면
+     그때까지 한 것이 전부 사라지는데, 긴 자료일수록 손해가 크다. 그래서 단계가
+     끝날 때마다 여기에 적어두고, 다음에 열면 끝난 단계는 건너뛰고 이어서 만든다.
+     저장은 내 비공개 영역이라 남에게 보이지 않는다. */
+  function draftsRef(rt) {
+    return rt.db.doc("data/users/" + rt.uid + "/store").collection("drafts");
+  }
+
+  function saveDraft(draft) {
+    return R.ready().then(function (rt) {
+      if (!rt.canStore || !R.isValidId(draft && draft.id)) return false;
+      var body = { draft: draft, savedAt: new Date().toISOString() };
+      // 초안이 문서 한도를 넘으면 저장을 건너뛴다 — 생성 자체를 막지는 않는다.
+      if (R.tooBig(body)) { console.warn("[storage-db] 초안이 커서 저장하지 않았습니다:", draft.id); return false; }
+      return draftsRef(rt).doc(draft.id).set(body).then(function () { return true; }, function (e) {
+        console.warn("[storage-db] 초안 저장 실패(진행에는 영향 없음):", e && e.message);
+        return false;
+      });
+    });
+  }
+
+  function listDrafts() {
+    return R.ready().then(function (rt) {
+      if (!rt.canStore) return [];
+      return draftsRef(rt).get().then(function (q) {
+        return q.docs.map(function (s) {
+          var d = (s.data() || {}).draft;
+          return d ? Object.assign({}, d, { savedAt: (s.data() || {}).savedAt }) : null;
+        }).filter(Boolean);
+      }).catch(function () { return []; });
+    });
+  }
+
+  function deleteDraft(id) {
+    return R.ready().then(function (rt) {
+      if (!rt.canStore || !R.isValidId(id)) return;
+      return draftsRef(rt).doc(id).delete().catch(function () {});
+    });
+  }
+
   function isShared(id) { return !!(index[id] && index[id].shared); }
   function infoOf(id) { return index[id] || null; }
 
@@ -241,6 +282,9 @@
     // 아티팩트 전용
     share: share,
     unshare: unshare,
+    saveDraft: saveDraft,
+    listDrafts: listDrafts,
+    deleteDraft: deleteDraft,
     isShared: isShared,
     infoOf: infoOf,
     lastList: function () { return lastList; },
