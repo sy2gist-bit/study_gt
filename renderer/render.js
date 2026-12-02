@@ -87,57 +87,163 @@
       .then(function (list) {
         return Promise.all(list.map(function (entry) {
           return fetch("../content/" + entry.id + ".json").then(function (r) { return r.json(); })
-            .then(function (c) { return { id: entry.id, title: c.meta.title, subtitle: c.meta.subtitle, eyebrow: c.meta.eyebrow, local: false }; });
+            .then(function (c) { return summarize(c, false); });
         }));
       })
       .catch(function () { return []; });
 
     var storedList = (global.StudyStorage ? global.StudyStorage.listContents() : Promise.resolve([]))
       .then(function (list) {
-        return list.map(function (c) {
-          return { id: c.meta.id, title: c.meta.title, subtitle: c.meta.subtitle, eyebrow: c.meta.eyebrow, local: true };
-        });
+        return list.map(function (c) { return summarize(c, true); });
       })
       .catch(function () { return []; });
 
     Promise.all([staticList, storedList]).then(function (pair) {
-      var items = pair[0].concat(pair[1]);
+      var mine = pair[1];
+      // 같은 id 가 양쪽에 있으면(예: 번들된 예시를 파일로 들여온 경우) 한 번만 보인다.
+      var mineIds = {};
+      mine.forEach(function (m) { mineIds[m.id] = true; });
+      var samples = pair[0].filter(function (s) { return !mineIds[s.id]; });
+
+      // 화면 순서 = 할 일 순서다. ① 무엇을 하는 곳인지 → ② 시작하는 두 가지 방법
+      // → ③ 내가 가진 자료 → ④ 둘러볼 예시. 처음 온 사람은 ②에서 멈추고,
+      // 다시 온 사람은 ③으로 바로 간다.
       document.body.innerHTML =
-        '<div class="wrap"><div class="hero"><span class="eyebrow">스터디 가이드</span><h1>학습할 콘텐츠를 선택하세요</h1></div>' +
-        '<div class="picker-grid" id="picker-grid"></div></div>';
+        '<div class="wrap">' +
+          '<div class="hero">' +
+            '<span class="eyebrow">스터디 가이드</span>' +
+            '<h1>무엇을 공부할까요?</h1>' +
+            '<p class="hero-lead">자료를 넣으면 <b>공부법 → 원문 읽기 → 학습자료 → 카드 암기 → 리허설</b> 다섯 단계로 바꿔 드립니다. ' +
+            '한 번 만들어 둔 자료는 <b>Claude 사용 한도와 상관없이</b> 언제든 그대로 공부할 수 있습니다.</p>' +
+          '</div>' +
 
-      var grid = qs("#picker-grid");
-      items.forEach(function (it) {
-        // 자르기는 이스케이프 "전에" 해야 한다 — 이스케이프된 문자열을 자르면
-        // &amp; 같은 엔티티가 중간에서 끊겨 깨진 글자가 남는다. 120자를 넘을
-        // 때만 말줄임표를 붙인다.
-        var sub = htmlToPlainText(it.subtitle || "");
-        var a = document.createElement("a");
-        a.href = "?content=" + encodeURIComponent(it.id);
-        a.className = "picker-card";
-        a.innerHTML =
-          '<div class="eyebrow">' + B.esc(it.eyebrow || "") + (it.local ? ' <span class="local-badge">내 자료</span>' : '') + '</div>' +
-          '<div class="picker-title">' + B.esc(it.title || "(제목 없음)") + '</div>' +
-          '<div class="picker-sub">' + B.esc(sub.length > 120 ? sub.slice(0, 120) + "…" : sub) + '</div>';
-        grid.appendChild(a);
-      });
+          '<div class="start-row">' +
+            '<button type="button" class="start-card start-primary" id="start-new">' +
+              '<span class="start-icon">＋</span>' +
+              '<span class="start-body"><span class="start-title">새 자료로 만들기</span>' +
+              '<span class="start-sub">PDF · 사진 · 텍스트를 올리면 ' +
+              (global.StudyRuntime ? '내 Claude 계정으로 만듭니다 (API 키 필요 없음)' : 'Anthropic API 키로 만듭니다') +
+              '</span></span></button>' +
+            (global.StudyPortable && global.StudyStorage
+              ? '<button type="button" class="start-card" id="start-import">' +
+                '<span class="start-icon">⬆</span>' +
+                '<span class="start-body"><span class="start-title">파일에서 가져오기</span>' +
+                '<span class="start-sub">내려받아 둔 <code>.studyguide.json</code> — 만드는 과정이 없어 한도와 무관합니다</span></span></button>'
+              : "") +
+          '</div>' +
 
-      var newCard = document.createElement("button");
-      newCard.type = "button";
-      newCard.className = "picker-card picker-card-new";
-      newCard.innerHTML =
-        '<div class="picker-new-plus">+</div>' +
-        '<div class="picker-title">새 자료로 만들기</div>' +
-        '<div class="picker-sub">PDF·사진·텍스트 파일을 올리면 이 브라우저에서 바로 학습 콘텐츠를 만듭니다. 클로드ai 없이도 동작합니다.</div>';
-      newCard.addEventListener("click", function () {
+          '<section class="picker-section">' +
+            // 아티팩트판에서는 남이 공유한 자료도 이 목록에 섞인다(boot.js 가 배지를 붙인다).
+            '<div class="section-head"><h2>' + (global.StudyRuntime ? "내 자료 · 공유받은 자료" : "내 학습 자료") + "</h2>" +
+            '<input type="search" id="picker-filter" class="picker-filter" placeholder="제목으로 찾기" hidden></div>' +
+            '<div class="picker-grid" id="picker-grid"></div>' +
+            '<p class="picker-empty" id="picker-empty" hidden>아직 만든 자료가 없습니다. 위의 <b>새 자료로 만들기</b>로 시작해 보세요.</p>' +
+          '</section>' +
+
+          (samples.length
+            ? '<section class="picker-section">' +
+                '<div class="section-head"><h2>예시로 둘러보기</h2></div>' +
+                '<p class="section-note">이 저장소에 함께 들어 있는 완성본입니다. 어떤 모습으로 만들어지는지 먼저 보세요.</p>' +
+                '<div class="picker-grid" id="picker-grid-samples"></div>' +
+              "</section>"
+            : "") +
+        "</div>";
+
+      fillGrid(qs("#picker-grid"), mine);
+      if (samples.length) fillGrid(qs("#picker-grid-samples"), samples);
+      qs("#picker-empty").hidden = mine.length > 0;
+
+      // 자료가 많아지면 목록만으로는 못 찾는다. 그때만 찾기 칸을 보여준다.
+      if (mine.length > 6) {
+        var filter = qs("#picker-filter");
+        filter.hidden = false;
+        filter.addEventListener("input", function () {
+          var q = filter.value.trim().toLowerCase();
+          Array.prototype.forEach.call(qs("#picker-grid").children, function (cell) {
+            cell.hidden = !!q && (cell.dataset.search || "").indexOf(q) < 0;
+          });
+        });
+      }
+
+      qs("#start-new").addEventListener("click", function () {
         if (!global.StudyIngestUI) { alert("생성 기능을 불러오지 못했습니다. 페이지를 새로고침 해보세요."); return; }
         global.StudyIngestUI.openModal({
           onDone: function (content) { location.href = "?content=" + encodeURIComponent(content.meta.id); }
         });
       });
-      grid.appendChild(newCard);
+
+      // 내려받아 둔 파일을 다시 들여온다. 들여오기는 Claude 를 부르지 않는다.
+      var imp = qs("#start-import");
+      if (imp) imp.addEventListener("click", function () {
+        global.StudyPortable.pickAndImport().then(function (content) {
+          if (content) location.href = "?content=" + encodeURIComponent(content.meta.id);
+        }, function (err) {
+          alert("가져오지 못했습니다: " + ((err && err.message) || err));
+        });
+      });
     });
   };
+
+  // 선택 화면 카드 한 장에 필요한 것만 추린다.
+  function summarize(c, local) {
+    return {
+      id: c.meta.id,
+      title: c.meta.title,
+      subtitle: c.meta.subtitle,
+      eyebrow: c.meta.eyebrow,
+      minutes: c.meta.estimatedMinutes || null,
+      modules: (c.modules || []).length,
+      cards: (c.cards || []).length,
+      local: !!local
+    };
+  }
+
+  function fillGrid(grid, items) {
+    items.forEach(function (it) {
+      // 자르기는 이스케이프 "전에" 해야 한다 — 이스케이프된 문자열을 자르면
+      // &amp; 같은 엔티티가 중간에서 끊겨 깨진 글자가 남는다. 120자를 넘을
+      // 때만 말줄임표를 붙인다.
+      var sub = htmlToPlainText(it.subtitle || "");
+      var facts = [];
+      if (it.modules) facts.push("학습자료 " + it.modules + "개");
+      if (it.cards) facts.push("카드 " + it.cards + "장");
+      if (it.minutes) facts.push("약 " + it.minutes + "분");
+
+      var a = document.createElement("a");
+      a.href = "?content=" + encodeURIComponent(it.id);
+      a.className = "picker-card";
+      a.innerHTML =
+        '<div class="eyebrow">' + B.esc(it.eyebrow || "") + "</div>" +
+        '<div class="picker-title">' + B.esc(it.title || "(제목 없음)") + "</div>" +
+        '<div class="picker-sub">' + B.esc(sub.length > 120 ? sub.slice(0, 120) + "…" : sub) + "</div>" +
+        (facts.length ? '<div class="picker-facts">' + B.esc(facts.join(" · ")) + "</div>" : "") +
+        '<span class="picker-go">공부하러 가기 →</span>';
+
+      // 카드 하나를 파일로 내보낸다. 파일만 있으면 Claude 사용 한도와 무관하게,
+      // 다른 기기에서도 그대로 공부할 수 있다.
+      var cell = document.createElement("div");
+      cell.className = "picker-cell";
+      cell.dataset.search = String(it.title || "").toLowerCase() + " " + sub.toLowerCase();
+      cell.appendChild(a);
+      if (global.StudyPortable) {
+        var dl = document.createElement("button");
+        dl.type = "button";
+        dl.className = "picker-export";
+        dl.title = "파일로 내려받기 — 한도·인터넷과 무관하게, 다른 기기에서도 공부할 수 있습니다";
+        dl.setAttribute("aria-label", (it.title || "자료") + " 파일로 내려받기");
+        dl.textContent = "⬇";
+        dl.addEventListener("click", function (e) {
+          e.preventDefault(); e.stopPropagation();
+          dl.disabled = true;
+          global.StudyPortable.exportContent(it.id)
+            .catch(function (err) { alert("내려받지 못했습니다: " + ((err && err.message) || err)); })
+            .then(function () { dl.disabled = false; });
+        });
+        cell.appendChild(dl);
+      }
+      grid.appendChild(cell);
+    });
+  }
 
   App.prototype.init = function () {
     var content = this.content, adapter = this.adapter, self = this;
@@ -170,6 +276,11 @@
     this.renderWeakBox();
     global.addEventListener("study:weakpoints-changed", this.renderWeakBox.bind(this));
     qs("#app-footer").textContent = (content.meta.sourceRef || "") + " · " + adapter.label + " 어댑터 · schema " + content.schemaVersion;
+
+    // 블록을 다 그린 뒤 다른 스크립트가 붙을 수 있게 알린다. 지금은
+    // problem-solve.js 가 연습문제 카드에 "다시 풀어보기" 버튼을 붙이는 데 쓴다.
+    // 이렇게 두면 render.js 가 그 기능을 몰라도 된다.
+    global.dispatchEvent(new CustomEvent("study:content-rendered", { detail: content }));
 
     this.showTab("guide");
   };
