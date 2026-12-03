@@ -268,6 +268,17 @@
   }
 
   // ── 3. 5단계 파이프라인 ────────────────────────────────
+  /* 어댑터의 icon 은 선택 화면의 아이콘이다 — 제목을 읽기 전에 과목을 알아보게
+     하는 것이 그 일이다. renderer/ingest.js 의 같은 이름 상수와 문구를 맞춘다. */
+  var ICON_RULE =
+    "icon 은 선택 화면에 뛰 아이콘입니다.\n" +
+    "- glyph 는 이 중 하나만: flask atom thermo wave chart globe leaf gear sigma book circuit scale doc. " +
+    "과목에 맞는 것이 없으면 doc 를 쓰세요.\n" +
+    "- colors 는 한 과목의 **색 가족**입니다. 같은 과목 자료가 여럿일 때 서로 구별되도록 4개를 주되, " +
+    "넷이 한눈에 같은 과목으로 보이도록 비슷한 채도·명도로 고르세요.\n" +
+    "- 아이콘 위에 **흰 선 글리프**가 얘히므로 네 색 모두 충분히 어두워야 합니다(흰색과 대비 4.5:1 이상). " +
+    "밝은 파스텔은 쓰지 마세요.\n\n";
+
   function generate(opts) {
     var progress = opts.onProgress || function () {};
     var sample = opts.sample;
@@ -331,11 +342,14 @@
         prompt: "학습 자료의 섹션 제목: " + titles + "\n\n기존 어댑터 목록: " + JSON.stringify(existing) + "\n\n" +
           "이 중 과목 성격이 잘 맞는 게 있으면 그 id를 고르세요. 잘 맞는 게 없으면 새 어댑터를 만드세요.\n" +
           '출력 스키마 (둘 중 하나):\n{"choice":"existing","id":"<기존 id>"}\n또는\n' +
-          '{"choice":"new","adapter":{"id":"<영문 소문자-하이픈 id>","label":"<과목명>","tabLabels":{"guide":"공부법","read":"자료 읽기","study":"학습자료","cards":"카드 암기","output":"시험 리허설"},' +
+          '{"choice":"new","adapter":{"id":"<영문 소문자-하이픈 id>","label":"<과목명>",' +
+          '"icon":{"glyph":"<목록에서 하나>","colors":["#RRGGBB","#RRGGBB","#RRGGBB","#RRGGBB"]},' +
+          '"tabLabels":{"guide":"공부법","read":"자료 읽기","study":"학습자료","cards":"카드 암기","output":"시험 리허설"},' +
           '"stageTags":["0단계","1단계","2단계","3단계","4단계"],"assistLabelDefault":"쉬운 말 풀이",' +
           '"cardCategories":[{"id":"concept","label":"개념","color":"blue"},{"id":"term","label":"용어","color":"blue"},{"id":"number","label":"수치","color":"orange"},{"id":"trap","label":"함정","color":"red"}],' +
           '"moduleCategories":[{"id":"concept","color":"blue"},{"id":"trap","color":"red"}],"notation":[],"outputMode":"' + (opts.mode || "exam") + '","readingLevel":"middle"}}\n' +
-          "color 값은 blue/orange/teal/red/gray 중에서만 고르세요. 다른 설명 없이 JSON만 출력하세요.",
+          "color 값은 blue/orange/teal/red/gray 중에서만 고르세요.\n\n" + ICON_RULE +
+          "다른 설명 없이 JSON만 출력하세요.",
         signal: opts.signal, onNote: progress
       });
     }).catch(function (e) {

@@ -11,9 +11,9 @@
                  background:var(--blue-soft); color:var(--blue); font-weight:700; margin-left:6px; }
   .mine-badge{ font-family:"IBM Plex Mono",monospace; font-size:10.5px; padding:2px 8px; border-radius:999px;
                background:var(--orange-soft); color:var(--orange); font-weight:700; margin-left:6px; }
-  .share-row{ display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:10px; }
+  .share-row{ display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:center; }
   .share-row .who{ font-size:12.5px; color:var(--ink-faint); }
-  .picker-card-actions{ display:flex; gap:6px; margin-top:10px; flex-wrap:wrap; }
+  .picker-card-actions{ display:flex; gap:6px; flex-wrap:wrap; justify-content:center; }
   .mini-btn{ font-family:"Noto Sans KR",system-ui,sans-serif; font-size:12px; padding:5px 10px; border-radius:7px;
              border:1px solid var(--line); background:var(--surface); color:var(--ink-soft); cursor:pointer; }
   .mini-btn:hover{ border-color:var(--blue); color:var(--blue); }
@@ -45,7 +45,7 @@
     <div id="weak-list"></div>
   </div>
 
-  <div class="tabbar" role="tablist" aria-label="학습 모드 선택" id="tabbar"></div>
+  <div class="tabbar" id="tabbar"></div>
 
   <div id="panel-guide" class="app-panel" data-panel="guide">
     <div class="guide-wrap">

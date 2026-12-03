@@ -81,6 +81,12 @@
   // 렌더러 자체에는 어떤 콘텐츠 id도 하드코딩하지 않는다 (수용 테스트 A).
   // 정적 콘텐츠에 더해, 이 브라우저에 저장된 사용자 생성 콘텐츠도 함께 보여주고
   // "새 자료로 만들기" 카드로 ingest 모달을 연다.
+  /* 선택 화면 — 자료 하나가 아이콘 하나다.
+
+     전에는 제목·부제·숫자를 다 담은 카드를 늘어놓았는데, 자료가 서넛만 되어도
+     어느 것이 어느 것인지 **읽어야** 알 수 있었다. 아이콘 격자는 읽기 전에
+     알아보게 한다: 색과 글리프가 과목을, 배지가 오늘 할 일을 말한다.
+     색·글리프는 어댑터에서 오므로(blocks.js iconFor) 이 파일은 과목을 모른다. */
   App.prototype.renderPicker = function () {
     var staticList = fetch("../content/manifest.json")
       .then(function (r) { return r.json(); })
@@ -104,63 +110,77 @@
       var mineIds = {};
       mine.forEach(function (m) { mineIds[m.id] = true; });
       var samples = pair[0].filter(function (s) { return !mineIds[s.id]; });
+      var all = mine.concat(samples);
 
-      // 화면 순서 = 할 일 순서다. ① 무엇을 하는 곳인지 → ② 시작하는 두 가지 방법
-      // → ③ 내가 가진 자료 → ④ 둘러볼 예시. 처음 온 사람은 ②에서 멈추고,
-      // 다시 온 사람은 ③으로 바로 간다.
+      // 아이콘에 쓸 어댑터와, 배지에 쓸 "오늘 복습" 장수를 함께 받아온다.
+      return Promise.all([loadAdapters(all), loadDue(all)]).then(function (r) {
+        var adapters = r[0], due = r[1];
+        all.forEach(function (it) {
+          it.adapterObj = adapters[it.adapter] || null;
+          it.due = due[it.id] || 0;
+        });
+        return { mine: mine, samples: samples };
+      });
+    }).then(function (g) {
+      var mine = g.mine, samples = g.samples;
+      var totalDue = mine.concat(samples).reduce(function (n, it) { return n + it.due; }, 0);
+
       document.body.innerHTML =
-        '<div class="wrap">' +
-          '<div class="hero">' +
-            '<span class="eyebrow">스터디 가이드</span>' +
-            '<h1>무엇을 공부할까요?</h1>' +
-            '<p class="hero-lead">자료를 넣으면 <b>공부법 → 원문 읽기 → 학습자료 → 카드 암기 → 리허설</b> 다섯 단계로 바꿔 드립니다. ' +
-            '한 번 만들어 둔 자료는 <b>Claude 사용 한도와 상관없이</b> 언제든 그대로 공부할 수 있습니다.</p>' +
-          '</div>' +
-
-          '<div class="start-row">' +
-            '<button type="button" class="start-card start-primary" id="start-new">' +
-              '<span class="start-icon">＋</span>' +
-              '<span class="start-body"><span class="start-title">새 자료로 만들기</span>' +
-              '<span class="start-sub">PDF · 사진 · 텍스트를 올리면 ' +
-              (global.StudyRuntime ? '내 Claude 계정으로 만듭니다 (API 키 필요 없음)' : 'Anthropic API 키로 만듭니다') +
-              '</span></span></button>' +
-            (global.StudyPortable && global.StudyStorage
-              ? '<button type="button" class="start-card" id="start-import">' +
-                '<span class="start-icon">⬆</span>' +
-                '<span class="start-body"><span class="start-title">파일에서 가져오기</span>' +
-                '<span class="start-sub">내려받아 둔 <code>.studyguide.json</code> — 만드는 과정이 없어 한도와 무관합니다</span></span></button>'
+        '<div class="wrap home">' +
+          '<div class="home-bar">' +
+            '<span class="home-mark">' + HOME_SVG + "</span>" +
+            '<span class="home-name">스터디 가이드</span>' +
+            (totalDue
+              ? '<span class="home-due">오늘 복습할 카드 <b>' + totalDue + "</b>장</span>"
               : "") +
-          '</div>' +
+          "</div>" +
+
+          '<div class="hero">' +
+            '<span class="eyebrow">' + B.esc(todayLabel()) + "</span>" +
+            "<h1>무엇을 공부할까요?</h1>" +
+            '<p class="hero-lead">자료를 넣으면 <b>공부법 → 원문 읽기 → 학습자료 → 카드 암기 → 리허설</b> 다섯 단계로 바꿔 드립니다. ' +
+            "한 번 만들어 둔 자료는 <b>Claude 사용 한도와 상관없이</b> 언제든 그대로 공부할 수 있습니다.</p>" +
+          "</div>" +
 
           '<section class="picker-section">' +
             // 아티팩트판에서는 남이 공유한 자료도 이 목록에 섞인다(boot.js 가 배지를 붙인다).
             '<div class="section-head"><h2>' + (global.StudyRuntime ? "내 자료 · 공유받은 자료" : "내 학습 자료") + "</h2>" +
             '<input type="search" id="picker-filter" class="picker-filter" placeholder="제목으로 찾기" hidden></div>' +
-            '<div class="picker-grid" id="picker-grid"></div>' +
-            '<p class="picker-empty" id="picker-empty" hidden>아직 만든 자료가 없습니다. 위의 <b>새 자료로 만들기</b>로 시작해 보세요.</p>' +
-          '</section>' +
+            '<div class="icon-grid" id="picker-grid"></div>' +
+            '<p class="picker-empty" id="picker-empty" hidden>아직 만든 자료가 없습니다. 위의 <b>새 자료</b> 아이콘으로 시작해 보세요.</p>' +
+          "</section>" +
 
           (samples.length
             ? '<section class="picker-section">' +
                 '<div class="section-head"><h2>예시로 둘러보기</h2></div>' +
                 '<p class="section-note">이 저장소에 함께 들어 있는 완성본입니다. 어떤 모습으로 만들어지는지 먼저 보세요.</p>' +
-                '<div class="picker-grid" id="picker-grid-samples"></div>' +
+                '<div class="icon-grid" id="picker-grid-samples"></div>' +
               "</section>"
             : "") +
         "</div>";
 
-      fillGrid(qs("#picker-grid"), mine);
+      var grid = qs("#picker-grid");
+      pickColors(mine.concat(samples));
+      fillGrid(grid, mine);
+      grid.appendChild(actionTile("start-new", PLUS_SVG, "새 자료", "만들기",
+        "PDF · 사진 · 텍스트를 올리면 " +
+        (global.StudyRuntime ? "내 Claude 계정으로 만듭니다 (API 키 필요 없음)" : "Anthropic API 키로 만듭니다")));
+      if (global.StudyPortable && global.StudyStorage) {
+        grid.appendChild(actionTile("start-import", UPLOAD_SVG, "파일에서", "가져오기",
+          "내려받아 둔 .studyguide.json — 만드는 과정이 없어 한도와 무관합니다"));
+      }
       if (samples.length) fillGrid(qs("#picker-grid-samples"), samples);
       qs("#picker-empty").hidden = mine.length > 0;
 
-      // 자료가 많아지면 목록만으로는 못 찾는다. 그때만 찾기 칸을 보여준다.
-      if (mine.length > 6) {
+      // 자료가 많아지면 격자만으로는 못 찾는다. 그때만 찾기 칸을 보여준다.
+      if (mine.length > 8) {
         var filter = qs("#picker-filter");
         filter.hidden = false;
         filter.addEventListener("input", function () {
           var q = filter.value.trim().toLowerCase();
-          Array.prototype.forEach.call(qs("#picker-grid").children, function (cell) {
-            cell.hidden = !!q && (cell.dataset.search || "").indexOf(q) < 0;
+          Array.prototype.forEach.call(grid.children, function (cell) {
+            if (!cell.dataset.search) return;   // 새 자료·가져오기 타일은 늘 보인다
+            cell.hidden = !!q && cell.dataset.search.indexOf(q) < 0;
           });
         });
       }
@@ -184,25 +204,123 @@
     });
   };
 
-  // 선택 화면 카드 한 장에 필요한 것만 추린다.
+  // ── 아이콘 격자에 필요한 것들 ─────────────────────────────
+  var HOME_SVG = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5h-5v5H5a1 1 0 0 1-1-1Z"/></svg>';
+  var PLUS_SVG = '<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg>';
+  var UPLOAD_SVG = '<svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4"/><path d="m7.5 8.5 4.5-4.5 4.5 4.5"/><path d="M4.5 15v3.5a1.5 1.5 0 0 0 1.5 1.5h12a1.5 1.5 0 0 0 1.5-1.5V15"/></svg>';
+
+  function todayLabel() {
+    var DAYS = ["일", "월", "화", "수", "목", "금", "토"];
+    var d = new Date();
+    return d.getFullYear() + "년 " + (d.getMonth() + 1) + "월 " + d.getDate() + "일 " + DAYS[d.getDay()] + "요일";
+  }
+
+  // 아이콘 색·글리프는 어댑터에 있다. 자료마다 한 번씩만 읽는다.
+  function loadAdapters(items) {
+    var want = {};
+    items.forEach(function (it) { if (it.adapter) want[it.adapter] = true; });
+    var ids = Object.keys(want);
+    return Promise.all(ids.map(function (id) {
+      var local = global.StudyStorage
+        ? global.StudyStorage.getAdapter(id).catch(function () { return null; })
+        : Promise.resolve(null);
+      var bundled = fetch("../adapters/" + id + ".json")
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .catch(function () { return null; });
+      return Promise.all([local, bundled]).then(function (two) {
+        var a = two[0], b = two[1];
+        if (!a) return b;
+        // 먼저 만들어 둔 어댑터에는 icon 이 없다(이 기능보다 먼저 저장된 것들).
+        // 같은 id 의 번들 어댑터가 있으면 거기서 아이콘만 빌려 온다.
+        if (!a.icon && b && b.icon) return Object.assign({}, a, { icon: b.icon });
+        return a;
+      }).catch(function () { return null; });
+    })).then(function (list) {
+      var out = {};
+      ids.forEach(function (id, i) { out[id] = list[i]; });
+      return out;
+    });
+  }
+
+  /* 배지에 올릴 "오늘 복습할 카드" 장수. FSRS 상태가 없는 카드는 새 카드라
+     바로 복습 대상이고, 있는 카드는 due 가 지났을 때만 센다 — 카드 암기 화면이
+     실제로 꺼내 주는 것과 같은 기준이다. 진도를 못 읽으면 0 으로 둔다(배지 없음). */
+  function loadDue(items) {
+    var now = Date.now();
+    return Promise.all(items.map(function (it) {
+      var pre = (global.StudyProgress && global.StudyProgress.preload)
+        ? global.StudyProgress.preload(it.id).catch(function () {})
+        : Promise.resolve();
+      return pre.then(function () {
+        var states = new global.StudyProgress(it.id).get("cardStates", {}) || {};
+        var n = 0;
+        (it.cardIds || []).forEach(function (id) {
+          var st = states[id];
+          if (!st || !st.due || new Date(st.due).getTime() <= now) n++;
+        });
+        return n;
+      }).catch(function () { return 0; });
+    })).then(function (counts) {
+      var out = {};
+      items.forEach(function (it, i) { out[it.id] = counts[i]; });
+      return out;
+    });
+  }
+
+  // 선택 화면 아이콘 한 개에 필요한 것만 추린다.
   function summarize(c, local) {
     return {
       id: c.meta.id,
+      adapter: c.adapter,
       title: c.meta.title,
       subtitle: c.meta.subtitle,
       eyebrow: c.meta.eyebrow,
       minutes: c.meta.estimatedMinutes || null,
       modules: (c.modules || []).length,
       cards: (c.cards || []).length,
+      cardIds: (c.cards || []).map(function (x) { return x.id; }),
       local: !!local
     };
   }
 
+  function actionTile(id, svg, line1, line2, hint) {
+    var cell = document.createElement("div");
+    cell.className = "icon-cell";
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.id = id;
+    btn.className = "icon-tile icon-action";
+    btn.title = hint;
+    btn.innerHTML =
+      '<span class="icon-wrap"><span class="subj-icon icon-dashed">' + svg + "</span></span>" +
+      '<span class="icon-label">' + B.esc(line1) + "<br>" + B.esc(line2) + "</span>";
+    cell.appendChild(btn);
+    return cell;
+  }
+
+  /* 한 화면 안에서 같은 과목 자료가 같은 색을 뽑으면 비켜간다.
+
+     색은 콘텐츠 id 로 정해서 자료마다 고정이다(자료가 늘어도 내 자료 색은
+     그대로다). 다만 우연히 겹치면 격자에서 두 자료가 똑같아 보여서, 아이콘을
+     쓰는 이유가 사라진다. 그래서 겹칠 때만 가족 안의 다음 색으로 한 칸 민다 —
+     이 경우에만 색이 "그 화면에서 무엇이 함께 보이는가"에 달린다. */
+  function pickColors(items) {
+    var used = {};   // adapter id -> { color: true }
+    items.forEach(function (it) {
+      var info = B.iconFor(it.adapterObj, it.id);
+      var key = it.adapter || "-";
+      used[key] = used[key] || {};
+      var c = info.color;
+      for (var i = 1; i < info.colors.length && used[key][c]; i++) {
+        c = info.colors[(info.at + i) % info.colors.length];
+      }
+      used[key][c] = true;
+      it.color = c;
+    });
+  }
+
   function fillGrid(grid, items) {
     items.forEach(function (it) {
-      // 자르기는 이스케이프 "전에" 해야 한다 — 이스케이프된 문자열을 자르면
-      // &amp; 같은 엔티티가 중간에서 끊겨 깨진 글자가 남는다. 120자를 넘을
-      // 때만 말줄임표를 붙인다.
       var sub = htmlToPlainText(it.subtitle || "");
       var facts = [];
       if (it.modules) facts.push("학습자료 " + it.modules + "개");
@@ -211,27 +329,32 @@
 
       var a = document.createElement("a");
       a.href = "?content=" + encodeURIComponent(it.id);
-      a.className = "picker-card";
+      a.className = "picker-card icon-tile";
+      // 아이콘에 담기지 않는 것들은 툴팁으로 — 격자는 조용해야 한다.
+      a.title = (it.title || "") + (facts.length ? "\n" + facts.join(" · ") : "") + (sub ? "\n\n" + sub : "");
       a.innerHTML =
-        '<div class="eyebrow">' + B.esc(it.eyebrow || "") + "</div>" +
-        '<div class="picker-title">' + B.esc(it.title || "(제목 없음)") + "</div>" +
-        '<div class="picker-sub">' + B.esc(sub.length > 120 ? sub.slice(0, 120) + "…" : sub) + "</div>" +
-        (facts.length ? '<div class="picker-facts">' + B.esc(facts.join(" · ")) + "</div>" : "") +
-        '<span class="picker-go">공부하러 가기 →</span>';
+        '<span class="icon-wrap">' +
+          B.iconHtml(it.adapterObj, it.id, 96, it.title || "자료", it.color) +
+          (it.due ? '<span class="icon-badge">' + it.due + "</span>" : "") +
+        "</span>" +
+        '<span class="icon-label">' + B.esc(it.title || "(제목 없음)") + "</span>" +
+        // boot.js(아티팩트판)가 여기에 "내 자료"·"공유됨" 배지를 붙인다. 비어 있으면 안 보인다.
+        '<span class="eyebrow"></span>';
 
-      // 카드 하나를 파일로 내보낸다. 파일만 있으면 Claude 사용 한도와 무관하게,
-      // 다른 기기에서도 그대로 공부할 수 있다.
       var cell = document.createElement("div");
-      cell.className = "picker-cell";
+      cell.className = "icon-cell";
       cell.dataset.search = String(it.title || "").toLowerCase() + " " + sub.toLowerCase();
       cell.appendChild(a);
+
+      // 자료 하나를 파일로 내보낸다. 파일만 있으면 Claude 사용 한도와 무관하게,
+      // 다른 기기에서도 그대로 공부할 수 있다.
       if (global.StudyPortable) {
         var dl = document.createElement("button");
         dl.type = "button";
         dl.className = "picker-export";
         dl.title = "파일로 내려받기 — 한도·인터넷과 무관하게, 다른 기기에서도 공부할 수 있습니다";
         dl.setAttribute("aria-label", (it.title || "자료") + " 파일로 내려받기");
-        dl.textContent = "⬇";
+        dl.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v12"/><path d="m7.5 11.5 4.5 4.5 4.5-4.5"/><path d="M4.5 19.5h15"/></svg>';
         dl.addEventListener("click", function (e) {
           e.preventDefault(); e.stopPropagation();
           dl.disabled = true;
@@ -302,12 +425,36 @@
     var adapter = this.adapter;
     var bar = qs("#tabbar");
     var tags = adapter.stageTags || [];
-    bar.innerHTML = TAB_ORDER.map(function (tab, i) {
+
+    /* 탭 막대 맨 앞에 홈으로 돌아가는 자리를 만든다. 선택 화면에는 없고
+       자료 안에서만 켜지는 아이콘이다 — "지금 한 자료 안에 들어와 있다"는 것을
+       말해 주는 것이 절반, 나가는 길이 절반이다.
+
+       탭(단계 이동)과 홈(나가기)은 성격이 다른 동작이라 세로선으로 갈라 둔다.
+       같은 줄에 섞이면 홈도 여섯 번째 탭처럼 보인다.
+
+       과목 아이콘을 옆에 두는 이유: 히어로가 스크롤로 밀려 올라가면 화면에
+       제목이 하나도 안 남는다. 색과 글리프만으로도 어느 자료인지 알아본다. */
+    var home = B.el("div", "tab-home");
+    home.innerHTML =
+      '<a class="home-btn" href="?" aria-label="홈으로 돌아가기" title="홈으로 돌아가기">' +
+        HOME_SVG + '<span class="home-btn-lab">홈</span></a>' +
+      '<span class="tab-home-div" aria-hidden="true"></span>' +
+      B.iconHtml(adapter, (this.content.meta || {}).id, 30, null);
+    bar.innerHTML = "";
+    bar.appendChild(home);
+
+    var tabsHtml = TAB_ORDER.map(function (tab, i) {
       var label = (adapter.tabLabels && adapter.tabLabels[tab]) || tab;
       return '<button class="tab-btn" data-tab="' + tab + '" role="tab" aria-selected="false" ' +
         'style="--tab-color:var(--' + TAB_COLOR[tab] + ')">' + B.esc(label) +
         (tags[i] ? ' <span class="tag">' + B.esc(tags[i]) + "</span>" : "") + "</button>";
     }).join("");
+    var tabs = B.el("div", "tab-list", tabsHtml);
+    tabs.setAttribute("role", "tablist");
+    tabs.setAttribute("aria-label", "학습 모드 선택");
+    bar.appendChild(tabs);
+
     Array.from(bar.querySelectorAll(".tab-btn")).forEach(function (btn) {
       btn.addEventListener("click", function () { self.showTab(btn.dataset.tab); });
     });

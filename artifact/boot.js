@@ -62,6 +62,10 @@
         var info = byId[id];
         if (!info) return; // 번들된 정적 콘텐츠
 
+        // 선택 화면이 아이콘 격자가 되면서, 공유 표시와 단추는 아이콘(링크) "안"이
+        // 아니라 그 바깥 칸에 붙인다. 링크 안에 단추를 넣는 것은 원래도 맞지
+        // 않았고(중첩된 조작 요소), 96px 아이콘 안에는 들어가지도 않는다.
+        var cell = card.closest(".icon-cell") || card.parentNode || card;
         var eyebrow = card.querySelector(".eyebrow");
         var mine = info.__src === "mine";
         if (eyebrow) {
@@ -78,7 +82,7 @@
           name.className = "who";
           name.textContent = global.StudyRuntime.nameOf(profiles, info.__owner) + " 님이 공유";
           who.appendChild(name);
-          card.appendChild(who);
+          cell.appendChild(who);
           return;
         }
 
@@ -104,7 +108,7 @@
           }).then(function () { btn.disabled = false; });
         });
         row.appendChild(btn);
-        card.appendChild(row);
+        cell.appendChild(row);
       });
     });
     return true;

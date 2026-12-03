@@ -191,12 +191,26 @@ footer{ text-align:center; color:var(--ink-faint); font-size:12.5px; line-height
    .wrap 의 좌우 여백 밖까지 배경을 넓혀, 글이 탭 아래로 비쳐 지나가게 한다. */
 .tabbar{
   position:sticky; top:0; z-index:30;
-  display:flex; gap:4px; overflow-x:auto; scrollbar-width:none;
+  display:flex; align-items:center; gap:12px;
   margin:0 -20px 28px; padding:10px 20px;
   background:var(--bar-bg); backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px);
   border-bottom:1px solid var(--line);
 }
-.tabbar::-webkit-scrollbar{ display:none; }
+/* 탭들만 넘치고, 홈 자리는 늘 왼쪽에 붙어 있는다 */
+.tab-list{ display:flex; gap:4px; overflow-x:auto; scrollbar-width:none; flex:1; min-width:0; }
+.tab-list::-webkit-scrollbar{ display:none; }
+
+/* 자료 안에서만 켜지는 홈 자리. 탭(단계 이동)과 홈(나가기)은 성격이 다른
+   동작이라 세로선으로 갈라 둔다 — 안 그러면 홈이 여섯 번째 탭처럼 보인다. */
+.tab-home{ display:flex; align-items:center; gap:12px; flex:none; }
+.home-btn{
+  display:flex; align-items:center; gap:8px; height:40px; padding:0 15px 0 12px;
+  border-radius:var(--r-md); background:var(--ink); color:var(--surface);
+  text-decoration:none; box-shadow:var(--sh-2); transition:opacity .15s;
+}
+.home-btn:hover{ opacity:.88; }
+.home-btn-lab{ font-family:var(--font-ui); font-size:13px; font-weight:600; }
+.tab-home-div{ width:1px; height:24px; background:var(--line); }
 .tab-btn{
   font-family:var(--font-ui); font-size:14.5px; font-weight:600;
   padding:9px 15px; border:1px solid transparent; border-radius:999px;
@@ -365,51 +379,106 @@ section,.mod,.para-card{ scroll-margin-top:84px; }
 .weak-item{ display:flex; align-items:center; justify-content:space-between; gap:10px; border:1px solid var(--line); border-radius:10px; padding:10px 14px; background:var(--surface); font-size:13.5px; }
 .weak-item .w-count{ font-family:"IBM Plex Mono",monospace; color:var(--red); font-weight:700; font-size:12.5px; }
 
-/* ===== 콘텐츠 선택 화면 ===== */
-.picker-grid{ display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:14px; align-items:stretch; }
-.picker-card{ display:block; width:100%; text-align:left; text-decoration:none; padding:18px 20px; border:1px solid var(--line); border-radius:12px; background:var(--surface); box-shadow:var(--shadow); cursor:pointer; font-family:inherit; }
-.picker-card .picker-title{ font-family:"Noto Serif KR",serif; font-size:19px; font-weight:700; color:var(--ink); margin:4px 0; }
-.picker-card .picker-sub{ font-size:13px; color:var(--ink-soft); }
-.local-badge{ font-family:var(--font-ui); font-size:11px; padding:2px 9px; border-radius:999px; background:var(--teal-soft); color:var(--teal); font-weight:700; margin-left:6px; }
-.picker-card-new{ border-style:dashed; border-color:var(--ink-faint); background:var(--surface-soft); display:flex; flex-direction:column; align-items:flex-start; box-shadow:none; }
-.picker-card-new:hover{ border-color:var(--blue); background:var(--blue-soft); }
-.picker-new-plus{ font-family:"IBM Plex Mono",monospace; font-size:22px; font-weight:700; color:var(--blue); line-height:1; margin-bottom:6px; }
+/* ===== 콘텐츠 선택 화면 — 자료 하나가 아이콘 하나 =====
+   전에는 제목·부제·숫자를 다 담은 카드를 늘어놓았는데, 자료가 서넛만 되어도
+   어느 것이 어느 것인지 읽어야 알 수 있었다. 아이콘 격자는 읽기 전에 알아보게
+   한다: 색과 글리프가 과목을(어댑터에서 온다), 배지가 오늘 할 일을 말한다.
+   아이콘에 안 담기는 것들(부제·분량)은 툴팁으로 내린다 — 격자는 조용해야 한다. */
+.home-bar{
+  display:flex; align-items:center; gap:12px;
+  margin:0 -20px 0; padding:14px 20px;
+  border-bottom:1px solid var(--line);
+}
+.home-mark{
+  width:30px; height:30px; border-radius:var(--r-sm); flex:none;
+  background:var(--ink); color:var(--bg);
+  display:flex; align-items:center; justify-content:center;
+}
+.home-name{ font-family:var(--font-ui); font-size:13.5px; font-weight:700; color:var(--ink); }
+.home-due{ margin-left:auto; font-size:12.5px; color:var(--ink-faint); }
+.home-due b{ font-family:var(--font-num); font-variant-numeric:tabular-nums; color:var(--orange); font-weight:600; }
 
-/* ── 선택 화면: 먼저 "무엇을 하는 곳인지", 그다음 "시작하는 법", 그다음 목록 ── */
-.hero-lead{ color:var(--ink-soft); font-size:15.5px; line-height:1.65; max-width:70ch; }
-.hero-lead b{ color:var(--ink); font-weight:600; }
-.start-row{ display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:12px; margin-bottom:34px; }
-.start-card{ display:flex; align-items:flex-start; gap:12px; text-align:left; padding:16px 18px; border:1px solid var(--line); border-radius:12px; background:var(--surface); cursor:pointer; font-family:inherit; box-shadow:var(--shadow); }
-.start-card:hover{ border-color:var(--blue); background:var(--blue-soft); }
-.start-primary{ border-style:solid; border-color:var(--teal); background:var(--teal-soft); }
-.start-primary:hover{ border-color:var(--teal); background:var(--teal-soft); filter:brightness(1.03); }
-.start-icon{ font-family:"IBM Plex Mono",monospace; font-size:20px; font-weight:700; color:var(--blue); line-height:1.2; flex:none; }
-.start-primary .start-icon{ color:var(--teal); }
-.start-body{ display:flex; flex-direction:column; gap:3px; min-width:0; }
-.start-title{ font-size:15.5px; font-weight:700; color:var(--ink); }
-.start-sub{ font-size:12.5px; color:var(--ink-soft); line-height:1.5; }
-.start-sub code{ font-family:"IBM Plex Mono",monospace; font-size:11.5px; }
+.icon-grid{ display:grid; grid-template-columns:repeat(auto-fill,minmax(124px,1fr)); gap:30px 16px; }
+/* 세로로 쌓는다 — 아티팩트판 boot.js 가 아이콘 아래에 "공유됨" 줄과
+   공유 단추를 붙이기 때문이다(링크 안이 아니라 이 칸에 붙는다). */
+.icon-cell{ position:relative; display:flex; flex-direction:column; align-items:center; gap:8px; }
+.icon-tile{
+  width:100%; min-width:0; display:flex; flex-direction:column; align-items:center; gap:11px;
+  padding:0; border:none; background:none; text-decoration:none; cursor:pointer;
+  font-family:inherit; text-align:center;
+}
+.icon-wrap{ position:relative; display:block; line-height:0; }
+.subj-icon{
+  display:flex; align-items:center; justify-content:center;
+  color:#FFFFFF; box-shadow:var(--sh-2);
+  transition:transform .15s, box-shadow .15s;
+}
+.icon-tile:hover .subj-icon{ transform:translateY(-3px); box-shadow:var(--sh-3); }
+.icon-tile:focus-visible{ outline:none; }
+.icon-tile:focus-visible .subj-icon{ outline:2.5px solid var(--teal); outline-offset:3px; }
 
-.picker-section{ margin-bottom:34px; }
-.section-head{ display:flex; align-items:center; gap:12px; margin-bottom:10px; }
-/* 한글에는 자간을 벌리거나 대문자로 바꾸는 장식이 안 맞는다 — 그냥 작고 묵직하게 */
-.section-head h2{ font-size:15px; font-weight:700; color:var(--ink); }
-.section-note{ font-size:13px; color:var(--ink-soft); margin-bottom:12px; }
-.picker-filter{ margin-left:auto; font-family:inherit; font-size:13px; padding:6px 10px; border:1px solid var(--line); border-radius:8px; background:var(--surface); color:var(--ink); min-width:180px; }
-.picker-empty{ font-size:13.5px; color:var(--ink-soft); padding:18px 20px; border:1px dashed var(--line); border-radius:12px; background:var(--surface-soft); }
-.picker-facts{ font-family:var(--font-ui); font-size:12px; color:var(--ink-faint); margin-top:8px; font-variant-numeric:tabular-nums; }
-/* 카드 높이가 제각각이어도 "공부하러 가기" 는 아래에 가지런히 놓는다 */
-.picker-go{ display:inline-block; margin-top:auto; padding-top:12px; font-size:13px; font-weight:600; color:var(--blue); }
-.picker-card:hover .picker-go{ text-decoration:underline; }
-.picker-card .eyebrow{ letter-spacing:.02em; text-transform:none; }
+/* 새 자료·가져오기는 자료가 아니므로 색을 갖지 않는다 */
+.icon-dashed{
+  width:96px; height:96px; border-radius:29px; box-sizing:border-box;
+  background:var(--surface); border:1.5px dashed var(--line); color:var(--ink-soft); box-shadow:none;
+}
+.icon-action:hover .icon-dashed{ border-color:var(--teal); color:var(--teal); background:var(--teal-soft); }
 
-/* 카드 오른쪽 위의 내려받기 단추 — 카드 링크 위에 겹쳐 놓는다 */
-.picker-cell{ position:relative; display:flex; }
-.picker-cell > .picker-card{ display:flex; flex-direction:column; flex:1; }
-.picker-export{ position:absolute; top:10px; right:10px; border:1px solid var(--line); background:var(--surface); color:var(--ink-faint); font-size:13px; line-height:1; width:28px; height:28px; border-radius:8px; cursor:pointer; padding:0; }
+/* 복습 대기 장수. 0 이면 배지 자체를 그리지 않는다 — 할 일이 없다는 것도 정보다. */
+.icon-badge{
+  position:absolute; top:-7px; right:-7px;
+  min-width:28px; height:28px; box-sizing:border-box; padding:0 8px;
+  border-radius:999px; background:var(--orange); color:#FFFFFF;
+  border:3px solid var(--bg);
+  font-family:var(--font-num); font-variant-numeric:tabular-nums;
+  font-size:13.5px; font-weight:600; line-height:22px; text-align:center;
+}
+.icon-label{
+  font-family:var(--font-ui); font-size:12.5px; font-weight:500; color:var(--ink);
+  line-height:1.4; max-width:124px;
+  /* 한글은 keep-all 이라야 어절 단위로 끊긴다 — 없으면 "완전정 / 복" 처럼 쪼개진다 */
+  word-break:keep-all; overflow-wrap:anywhere;
+  display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;
+}
+.icon-action .icon-label{ color:var(--ink-soft); }
+/* boot.js(아티팩트판)가 넣는 "내 자료"·"공유됨" 배지 자리. 비면 안 보인다. */
+.icon-tile .eyebrow:empty{ display:none; }
+.icon-tile .eyebrow{ letter-spacing:0; text-transform:none; }
+.local-badge,.mine-badge,.shared-badge{ font-family:var(--font-ui); font-size:10.5px; padding:2px 8px; border-radius:999px; background:var(--teal-soft); color:var(--teal); font-weight:700; }
+.shared-badge{ background:var(--blue-soft); color:var(--blue); }
+
+/* 아이콘 왼쪽 위의 내려받기 단추 — 평소엔 흐리게, 가리키면 또렷하게 */
+.picker-export{
+  position:absolute; top:-6px; left:-2px;
+  border:1px solid var(--line); background:var(--surface); color:var(--ink-faint);
+  width:26px; height:26px; border-radius:999px; cursor:pointer; padding:0;
+  display:flex; align-items:center; justify-content:center;
+  opacity:0; transition:opacity .15s, color .15s, border-color .15s;
+}
+.icon-cell:hover .picker-export,.picker-export:focus-visible{ opacity:1; }
 .picker-export:hover{ border-color:var(--teal); color:var(--teal); background:var(--teal-soft); }
 .picker-export:disabled{ opacity:.5; cursor:default; }
-.picker-card .picker-sub code{ font-family:"IBM Plex Mono",monospace; font-size:12px; background:var(--surface); padding:1px 5px; border-radius:4px; border:1px solid var(--line); }
+
+.hero-lead{ color:var(--ink-soft); font-size:15.5px; line-height:1.65; max-width:70ch; }
+.hero-lead b{ color:var(--ink); font-weight:600; }
+.picker-section{ margin-bottom:40px; }
+.section-head{ display:flex; align-items:center; gap:12px; margin-bottom:16px; }
+/* 한글에는 자간을 벌리거나 대문자로 바꾸는 장식이 안 맞는다 — 그냥 작고 묵직하게 */
+.section-head h2{ font-size:13px; font-weight:700; color:var(--ink-faint); }
+.section-note{ font-size:13px; color:var(--ink-soft); margin:-8px 0 16px; }
+.picker-filter{ margin-left:auto; font-family:inherit; font-size:13px; padding:6px 10px; border:1px solid var(--line); border-radius:var(--r-xs); background:var(--surface); color:var(--ink); min-width:180px; }
+.picker-empty{ font-size:13.5px; color:var(--ink-soft); padding:18px 20px; border:1px dashed var(--line); border-radius:var(--r-md); background:var(--surface-soft); }
+
+@media (max-width:640px){
+  .icon-grid{ grid-template-columns:repeat(4,minmax(0,1fr)); gap:22px 10px; }
+  .subj-icon,.icon-dashed{ width:62px !important; height:62px !important; border-radius:19px !important; }
+  .subj-icon svg{ width:30px; height:30px; }
+  .icon-badge{ min-width:21px; height:21px; padding:0 6px; font-size:11.5px; line-height:15px; border-width:2px; top:-5px; right:-5px; }
+  .icon-label{ font-size:11px; max-width:none; }
+  .picker-export{ opacity:1; width:22px; height:22px; top:-5px; left:-5px; }
+  .home-btn{ padding:0 12px; }
+  .home-btn-lab{ display:none; }
+}
 
 /* ===== 새 자료로 만들기 모달 (ingest-ui.js) ===== */
 .ingest-backdrop{ position:fixed; inset:0; background:rgba(16,23,20,.55); display:flex; align-items:center; justify-content:center; padding:20px; z-index:1000; }

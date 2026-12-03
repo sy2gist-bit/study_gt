@@ -103,6 +103,70 @@
     return '<button type="button" class="source-btn" id="' + id + '"' + (hasConcept ? "" : " disabled") + '>📖 ' + esc(label) + "</button>";
   }
 
+  /* ── 과목 아이콘 ──────────────────────────────────────────
+     선택 화면은 자료를 아이콘 격자로 보여준다. 제목은 두 줄까지만 보이므로
+     "어느 자료인가"를 알아보는 일은 글자가 아니라 색과 글리프가 한다.
+
+     둘 다 **어댑터**(과목)에서 온다 — 자료마다 따로 고르지 않는다. 그래야
+     같은 과목 자료가 쌓여도 한 덩어리로 보인다. 다만 같은 과목 자료가 여럿일
+     때 전부 같은 색이면 서로 구별이 안 되므로, 어댑터는 색 하나가 아니라
+     **색 가족**을 주고 그 안에서 콘텐츠 id 로 하나를 고른다.
+
+     어댑터에 icon 이 없어도 화면은 돌아간다 — 중립 색과 문서 글리프로 내려간다.
+     렌더러는 과목을 모르는 채로 있어야 하므로 여기에 과목 이름은 없다. */
+  var GLYPHS = {
+    // 선으로만 그린다. 면으로 그리면 작은 크기에서 뭉개진다.
+    flask: '<path d="M9 3v6.5L4.6 17.4A2 2 0 0 0 6.3 20.5h11.4a2 2 0 0 0 1.7-3.1L15 9.5V3"/><path d="M7.5 3h9"/><path d="M7 14h10"/>',
+    atom: '<circle cx="12" cy="12" r="2.4"/><ellipse cx="12" cy="12" rx="9.5" ry="4.2"/><ellipse cx="12" cy="12" rx="9.5" ry="4.2" transform="rotate(60 12 12)"/>',
+    thermo: '<path d="M4 18.5h16"/><path d="M6.5 18.5c0-4 2-5.5 2-8.5"/><path d="M17.5 18.5c0-4-2-5.5-2-8.5"/><path d="M7 6.5h10"/><path d="M9.5 10h5"/>',
+    wave: '<path d="M3 12c2-4 4-4 6 0s4 4 6 0 4-4 6 0"/><path d="M3 18h18"/><path d="M3 6h5"/>',
+    chart: '<path d="M4 19.5V4.5"/><path d="M4 19.5h16"/><path d="m7.5 15 3.5-4.5 3 2.5 4-6"/>',
+    globe: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17"/><ellipse cx="12" cy="12" rx="4" ry="8.5"/>',
+    leaf: '<path d="M19.5 4.5c0 8-5 12.5-11 12.5H5.5C5.5 9 11 4.5 19.5 4.5Z"/><path d="M5 20c2.5-5 6-8 11-10"/>',
+    gear: '<circle cx="12" cy="12" r="3.2"/><path d="M12 3v2.4M12 18.6V21M4.2 7.5l2 1.2M17.8 15.3l2 1.2M4.2 16.5l2-1.2M17.8 8.7l2-1.2"/>',
+    sigma: '<path d="M17.5 5.5H6.8l5.4 6.4-5.4 6.6h10.7"/>',
+    book: '<path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H10a2 2 0 0 1 2 2v13a1.6 1.6 0 0 0-1.6-1.6H4Z"/><path d="M20 5.5A1.5 1.5 0 0 0 18.5 4H14a2 2 0 0 0-2 2v13a1.6 1.6 0 0 1 1.6-1.6H20Z"/>',
+    circuit: '<circle cx="6" cy="6" r="2"/><circle cx="18" cy="18" r="2"/><path d="M8 6h6a4 4 0 0 1 4 4v6"/><path d="M6 8v6a4 4 0 0 0 4 4h6"/>',
+    scale: '<path d="M12 4.5V20"/><path d="M7 20h10"/><path d="M4 9h16"/><path d="M4 9l-2 5a3 3 0 0 0 4 0Z"/><path d="M20 9l2 5a3 3 0 0 1-4 0Z"/>',
+    doc: '<path d="M6.5 3.5h7L18 8v12a1.5 1.5 0 0 1-1.5 1.5h-10A1.5 1.5 0 0 1 5 20V5a1.5 1.5 0 0 1 1.5-1.5Z"/><path d="M13.5 3.5V8H18"/><path d="M8.5 13h7"/><path d="M8.5 16.5h4.5"/>'
+  };
+
+  // 중립 색 가족 — 어댑터가 색을 주지 않을 때. style.css 의 토큰과 같은 값이다.
+  var ICON_FALLBACK = ["#1E4E6B", "#276E62", "#A6392B", "#C8631F", "#4C5C58"];
+
+  function hashOf(str) {
+    var h = 0, s = String(str == null ? "" : str);
+    for (var i = 0; i < s.length; i++) h = ((h << 5) - h + s.charCodeAt(i)) | 0;
+    return Math.abs(h);
+  }
+
+  /* adapter 는 없을 수도 있다(어댑터를 못 읽은 경우) — 그때도 아이콘은 나온다.
+     colors 를 함께 돌려주는 이유: 같은 과목 자료 둘이 우연히 같은 색을 뽑으면
+     격자에서 구별이 안 된다. 그때 호출하는 쪽이 가족 안의 다음 색으로 비켜갈 수
+     있도록 선택지를 같이 준다(render.js fillGrid). */
+  function iconFor(adapter, contentId) {
+    var icon = (adapter && adapter.icon) || {};
+    var colors = icon.colors;
+    if (!Array.isArray(colors) || !colors.length) colors = icon.color ? [icon.color] : ICON_FALLBACK;
+    var at = hashOf(contentId || (adapter && adapter.id)) % colors.length;
+    var glyph = GLYPHS[icon.glyph] ? icon.glyph : "doc";
+    return { color: colors[at], colors: colors, at: at, glyph: glyph };
+  }
+
+  // size 는 바깥 사각형의 한 변(px). 모서리는 30%, 글리프는 48% — Icon 규격.
+  // color 를 주면 그 색을 쓴다(겹침을 피해 비켜간 색).
+  function iconHtml(adapter, contentId, size, label, color) {
+    var it = iconFor(adapter, contentId);
+    if (color) it.color = color;
+    var g = Math.round(size * 0.48);
+    return '<span class="subj-icon" style="width:' + size + "px;height:" + size + "px;" +
+      "border-radius:" + Math.round(size * 0.3) + "px;background:" + it.color + '">' +
+      '<svg width="' + g + '" height="' + g + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
+      'stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" ' +
+      (label ? 'role="img" aria-label="' + esc(label) + '"' : 'aria-hidden="true"') + ">" +
+      GLYPHS[it.glyph] + "</svg></span>";
+  }
+
   function el(tag, cls, html) {
     var e = document.createElement(tag);
     if (cls) e.className = cls;
@@ -422,6 +486,8 @@
     applyNotation: applyNotation,
     sourceRefBtn: sourceRefBtn,
     el: el,
+    iconFor: iconFor,
+    iconHtml: iconHtml,
     renderBlock: renderBlock
   };
 })(window);

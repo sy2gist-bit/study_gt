@@ -2,6 +2,7 @@
   "id": "research-paper",
   "label": "논문 리뷰",
 
+  "icon": { "glyph": "atom", "colors": ["#1E4E6B", "#276E62", "#3F5E8C", "#2E6B74"] },
   "tabLabels": {
     "guide": "학습법",
     "read": "원문 읽기",

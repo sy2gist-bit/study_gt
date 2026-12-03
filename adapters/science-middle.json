@@ -2,6 +2,7 @@
   "id": "science-middle",
   "label": "중등 과학",
 
+  "icon": { "glyph": "thermo", "colors": ["#A6392B", "#B4552C", "#8C4A6B", "#7A5230"] },
   "tabLabels": {
     "guide": "공부법",
     "read": "교과서 읽기",

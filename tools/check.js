@@ -101,5 +101,34 @@ if (fs.existsSync(manifestPath)) {
   console.log("  (content/manifest.json 없음 — 건너뜀)");
 }
 
+// 4) 어댑터 아이콘 — 글리프 이름과 색 대비
+//    아이콘 위에는 흰 선 글리프가 얹힌다. 밝은 색을 넣으면 글리프가 안 보이는데,
+//    모델이 만든 어댑터에서 충분히 일어날 수 있는 일이라 여기서 막는다.
+console.log("4) 어댑터 아이콘");
+const GLYPHS = new Set("flask atom thermo wave chart globe leaf gear sigma book circuit scale doc".split(" "));
+function lum(hex) {
+  const v = [1, 3, 5].map((i) => {
+    const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+    return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+  });
+  return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
+}
+const adaptersDir = path.join(ROOT, "adapters");
+if (fs.existsSync(adaptersDir)) {
+  for (const f of fs.readdirSync(adaptersDir).filter((n) => n.endsWith(".json"))) {
+    const a = readJson(path.join(adaptersDir, f));
+    if (!a.icon) continue;   // 아이콘은 선택 — 없으면 렌더러가 기본값으로 내려간다
+    if (a.icon.glyph && !GLYPHS.has(a.icon.glyph)) {
+      fail(f + ": 모르는 glyph '" + a.icon.glyph + "' (blocks.js 의 GLYPHS 에 없음)");
+    }
+    const colors = a.icon.colors || (a.icon.color ? [a.icon.color] : []);
+    for (const c of colors) {
+      if (!/^#[0-9a-fA-F]{6}$/.test(c)) { fail(f + ": 색 '" + c + "' 은 #RRGGBB 형식이 아닙니다"); continue; }
+      const ratio = 1.05 / (lum(c) + 0.05);
+      if (ratio < 4.5) fail(f + ": 색 " + c + " 은 흰 글리프에 너무 밝습니다 (대비 " + ratio.toFixed(1) + ":1, 4.5 필요)");
+    }
+  }
+}
+
 console.log(fails ? "\n✗ " + fails + "건" : "\n✓ 이상 없음");
 process.exit(fails ? 1 : 0);
