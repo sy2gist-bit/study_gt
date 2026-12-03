@@ -120,7 +120,12 @@
         var adapters = r[0], due = r[1];
         all.forEach(function (it) {
           it.adapterObj = adapters[it.adapter] || null;
-          it.due = due[it.id] || 0;
+          var d = due[it.id] || {};
+          it.started = !!d.started;
+          /* 배지 규칙: 손도 대지 않은 자료에는 배지를 달지 않는다. 함께 들어 있는
+             예시까지 "66장 밀렸다"고 떠들면, 오늘 할 일이 아닌 것이 오늘 할 일처럼
+             보여서 배지가 믿을 게 못 된다. 한 번 열어 본 뒤부터 센다. */
+          it.due = (it.started || it.local) ? (d.due || 0) : 0;
         });
         pickColors(all);
         return { mine: mine, samples: samples };
@@ -140,8 +145,25 @@
     var isList = view === "list";
     var canImport = !!(global.StudyPortable && global.StudyStorage);
 
+    /* 오늘 할 일 한 줄. 복습이 밀린 자료 중 가장 많이 밀린 것 하나를 골라
+       카드 탭으로 바로 보낸다 — 홈에서 "무엇부터 하지"를 고민하지 않게. */
+    var today = { total: 0, count: 0, best: null };
+    mine.concat(samples).forEach(function (it) {
+      if (!it.due) return;
+      today.total += it.due;
+      today.count++;
+      if (!today.best || it.due > today.best.due) today.best = it;
+    });
+    var todayMin = Math.max(1, Math.round(today.total * 18 / 60));   // 카드 한 장 18초 어림
+    var todayTitle = today.total
+      ? "오늘 복습할 카드 <b>" + today.total + "</b>장"
+      : "오늘 복습할 카드가 없습니다";
+    var todaySub = today.total
+      ? (today.count > 1 ? today.count + "개 자료에 걸쳐 있습니다 · " : "") + "약 " + todayMin + "분"
+      : "새 자료를 만들거나 예시를 둘러보세요";
+
     {
-      var totalDue = mine.concat(samples).reduce(function (n, it) { return n + it.due; }, 0);
+      var totalDue = today.total;
 
       document.body.innerHTML =
         '<div class="wrap home">' +
@@ -149,7 +171,7 @@
             '<span class="home-mark">' + HOME_SVG + "</span>" +
             '<span class="home-name">스터디 가이드</span>' +
             (totalDue
-              ? '<span class="home-due">오늘 복습할 카드 <b>' + totalDue + "</b>장</span>"
+              ? '<span class="home-due">오늘 복습할 카드 <b>' + totalDue + "</b>장 · 약 " + todayMin + "분</span>"
               : "") +
           "</div>" +
 
@@ -159,6 +181,13 @@
             '<p class="hero-lead">자료를 넣으면 <b>공부법 → 원문 읽기 → 학습자료 → 카드 암기 → 리허설</b> 다섯 단계로 바꿔 드립니다. ' +
             "한 번 만들어 둔 자료는 <b>Claude 사용 한도와 상관없이</b> 언제든 그대로 공부할 수 있습니다.</p>" +
           "</div>" +
+
+          '<button type="button" class="today-card" id="today-card"' + (today.best ? "" : " disabled") + ">" +
+            '<span class="today-icon" aria-hidden="true">' + CLOCK_SVG + "</span>" +
+            '<span class="today-body"><span class="today-title">' + todayTitle + "</span>" +
+            '<span class="today-sub">' + B.esc(todaySub) + "</span></span>" +
+            (today.best ? '<span class="today-go" aria-hidden="true">바로 시작 →</span>' : "") +
+          "</button>" +
 
           '<section class="picker-section">' +
             // 아티팩트판에서는 남이 공유한 자료도 이 목록에 섞인다(boot.js 가 배지를 붙인다).
@@ -230,6 +259,11 @@
       });
     }
 
+    // 가장 많이 밀린 자료의 카드 탭으로 바로 간다
+    qs("#today-card").addEventListener("click", function () {
+      if (today.best) location.href = "?content=" + encodeURIComponent(today.best.id) + "&tab=cards";
+    });
+
     qs("#view-toggle").addEventListener("click", function () {
       saveView(isList ? "icons" : "list");
       self.drawHome();
@@ -258,7 +292,8 @@
   var PLUS_SVG = '<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg>';
   var UPLOAD_SVG = '<svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4"/><path d="m7.5 8.5 4.5-4.5 4.5 4.5"/><path d="M4.5 15v3.5a1.5 1.5 0 0 0 1.5 1.5h12a1.5 1.5 0 0 0 1.5-1.5V15"/></svg>';
 
-  var LIST_SVG = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M9 6h11"/><path d="M9 12h11"/><path d="M9 18h11"/><path d="M4.5 6h.01"/><path d="M4.5 12h.01"/><path d="M4.5 18h.01"/></svg>';
+  var CLOCK_SVG = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 7v5l3 2"/><circle cx="12" cy="12" r="9"/></svg>';
+  var LIST_SVG ='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M9 6h11"/><path d="M9 12h11"/><path d="M9 18h11"/><path d="M4.5 6h.01"/><path d="M4.5 12h.01"/><path d="M4.5 18h.01"/></svg>';
   var GRID_SVG = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.8"/></svg>';
 
   /* 홈의 보기 방식. 기본은 아이콘이고, 공유·내려받기 같은 관리는 목록에서 한다.
@@ -321,6 +356,9 @@
   /* 배지에 올릴 "오늘 복습할 카드" 장수. FSRS 상태가 없는 카드는 새 카드라
      바로 복습 대상이고, 있는 카드는 due 가 지났을 때만 센다 — 카드 암기 화면이
      실제로 꺼내 주는 것과 같은 기준이다. 진도를 못 읽으면 0 으로 둔다(배지 없음). */
+  /* 자료마다 "오늘 복습할 카드" 장수와, 한 번이라도 공부를 시작했는지를 읽는다.
+     아직 본 적 없는 카드도 대기로 센다 — 카드 탭의 "복습 대기 n / 전체" 와 같은
+     셈법이다. started 를 따로 보는 이유는 아래 badgeOf 의 주석에 적었다. */
   function loadDue(items) {
     var now = Date.now();
     return Promise.all(items.map(function (it) {
@@ -334,11 +372,11 @@
           var st = states[id];
           if (!st || !st.due || new Date(st.due).getTime() <= now) n++;
         });
-        return n;
-      }).catch(function () { return 0; });
-    })).then(function (counts) {
+        return { due: n, started: Object.keys(states).length > 0 };
+      }).catch(function () { return { due: 0, started: false }; });
+    })).then(function (rows) {
       var out = {};
-      items.forEach(function (it, i) { out[it.id] = counts[i]; });
+      items.forEach(function (it, i) { out[it.id] = rows[i]; });
       return out;
     });
   }
