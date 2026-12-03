@@ -286,6 +286,7 @@
 
     var P = prompts(), plan = null;
     var adapterResolved, adapterIsNew = false, sourceJson, modulesJson, cardsJson, images = [];
+    var figures = (resume && resume.figures) || [];
     var partial = false;
     var fileNames = Array.prototype.map.call(opts.files || [], function (f) { return f.name; });
 
@@ -295,7 +296,8 @@
     var draftId = (resume && resume.id) || global.StudyRuntime.safeId(fileNames[0] || "draft", "draft-");
 
     function saveStage(stage, patch) {
-      var d = Object.assign({ id: draftId, stage: stage, files: fileNames, mode: opts.mode, targetDate: opts.targetDate }, patch);
+      var d = Object.assign({ id: draftId, stage: stage, files: fileNames, mode: opts.mode, targetDate: opts.targetDate,
+        figures: figures.length ? figures : undefined }, patch);
       // 저장이 실패해도 생성은 계속된다 — 초안은 보조 장치일 뿐이다.
       return global.StudyStorage.saveDraft(d).then(function (ok) {
         if (ok === false && !saveStage.warned) {
@@ -329,6 +331,24 @@
       // 원문 분량에서 모듈·블록·도식·카드의 목표치를 뽑는다(ingest-prompts.js).
       plan = P.planOf(src);
       return saveStage("source", { sourceJson: src }).then(function () { return src; });
+    }).then(function (src) {
+      /* 그림·표 (선택). 사용자가 켰을 때만 PDF 쪽을 그려 Claude 에게 보여 주고
+         그림·표를 잘라 온다. 실패해도 생성 전체는 계속한다. */
+      if (!opts.withFigures || !global.StudyFigures || (resume && resume.figures)) return src;
+      if (!(opts.files && opts.files.length)) return src;
+      progress("그림·표 찾는 중… (선택)");
+      return global.StudyFigures.collect({
+        files: opts.files, pageSelection: opts.pageSelection, sample: sample,
+        signal: opts.signal, onProgress: progress
+      }).then(function (figs) {
+        figures = figs || [];
+        progress(figures.length ? "그림·표 " + figures.length + "개를 학습자료에 넣습니다." : "자료에서 그림·표를 찾지 못했습니다 — 건너뜁니다.");
+        return saveStage("source", { sourceJson: src, figures: figures }).then(function () { return src; });
+      }, function (e) {
+        if (e && (e.name === "AbortError" || e.code === "aborted")) throw e;
+        progress("※ 그림·표 단계를 건너뜁니다 — " + ((e && e.message) || e));
+        return src;
+      });
     }).then(function (src) {
       if (resume && resume.adapter) { progress("과목 어댑터 — 이미 끝남 (2/5)"); return { choice: "existing", id: resume.adapter.id, __resumed: resume.adapter }; }
       progress("과목 어댑터 결정 중… (2/5)");
@@ -396,12 +416,18 @@
       var catIds = (adapterResolved.moduleCategories || []).map(function (c) { return c.id; });
       return ask(sample, {
         system: P.SYS.modules,
-        prompt: P.modulesPrompt(JSON.stringify(trimSource(sourceJson, 1200)), catIds, plan, opts.mode),
+        prompt: P.modulesPrompt(JSON.stringify(trimSource(sourceJson, 1200)), catIds, plan, opts.mode) +
+          (figures.length && global.StudyFigures ? global.StudyFigures.promptList(figures) : ""),
         signal: opts.signal, onNote: progress
       });
       });
     }).then(function (mods) {
       modulesJson = mods;
+      // 모듈에 배치되지 않은 그림·표와 옮겨 적은 표를 마지막 모듈로 모은다
+      if (figures.length && global.StudyFigures && !(resume && resume.modulesJson)) {
+        var figMod = global.StudyFigures.gatherModule(figures, modulesJson.modules, adapterResolved);
+        if (figMod) modulesJson.modules = (modulesJson.modules || []).concat([figMod]);
+      }
       /* 연습문제 (선택). 자료에 문제가 실려 있으면 "연습문제 풀이" 모듈을 하나
          더 붙인다. 화면에서는 세 라운드를 거쳐야 정답이 열린다(blocks.js).
 
@@ -475,6 +501,7 @@
         cards: cardsJson.cards,
         output: Object.assign({ mode: opts.mode || "exam" }, final.output)
       };
+      if (figures.length && global.StudyFigures) content.figures = global.StudyFigures.toContentMap(figures);
       // 모델을 또 부르지 않고 결과만 세어 본다. 얇은 곳이 있으면 말해 준다.
       P.review(content, plan).forEach(function (n) { progress("※ " + n); });
 

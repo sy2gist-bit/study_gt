@@ -4,8 +4,10 @@
   "use strict";
   var B = global.StudyBlocks;
 
-  var TAB_ORDER = ["guide", "read", "study", "cards", "output"];
-  var TAB_COLOR = { guide: "ink", read: "blue", study: "blue", cards: "teal", output: "orange" };
+  var TAB_ORDER = ["guide", "read", "study", "cards", "output", "final"];
+  var TAB_COLOR = { guide: "ink", read: "blue", study: "blue", cards: "teal", output: "orange", final: "red" };
+  // 어댑터가 모르는 마지막 단계(마무리)의 기본 이름표
+  var TAB_DEFAULT_LABEL = { final: "마무리" };
 
   function qs(sel) { return document.querySelector(sel); }
   function htmlToPlainText(html) {
@@ -268,17 +270,22 @@
   }
 
   // 선택 화면 아이콘 한 개에 필요한 것만 추린다.
+  /* 목록 한 줄. 저장소에 따라 본체가 통째로 오기도 하고(정적 사이트판),
+     목록용 요약만 오기도 한다(아티팩트판 — 본체는 열 때 읽는다). 뒤쪽은
+     아이콘과 복습 배지에 필요한 것만 __home 에 담아 보내므로 그쪽도 본다. */
   function summarize(c, local) {
+    var home = c.__home || {};
+    var cards = c.cards || [];
     return {
       id: c.meta.id,
-      adapter: c.adapter,
+      adapter: c.adapter || home.adapter || null,
       title: c.meta.title,
       subtitle: c.meta.subtitle,
       eyebrow: c.meta.eyebrow,
       minutes: c.meta.estimatedMinutes || null,
       modules: (c.modules || []).length,
-      cards: (c.cards || []).length,
-      cardIds: (c.cards || []).map(function (x) { return x.id; }),
+      cards: cards.length,
+      cardIds: cards.length ? cards.map(function (x) { return x.id; }) : (home.cardIds || []),
       local: !!local
     };
   }
@@ -396,6 +403,8 @@
     this.renderStudy();
     this.cards = new global.StudyCards(this.root, content, adapter, this.progress);
     this.output = new global.StudyOutput(this.root, content, adapter);
+    this.renderFinal();
+    bindLightbox();
     this.renderWeakBox();
     global.addEventListener("study:weakpoints-changed", this.renderWeakBox.bind(this));
     qs("#app-footer").textContent = (content.meta.sourceRef || "") + " · " + adapter.label + " 어댑터 · schema " + content.schemaVersion;
@@ -405,8 +414,55 @@
     // 이렇게 두면 render.js 가 그 기능을 몰라도 된다.
     global.dispatchEvent(new CustomEvent("study:content-rendered", { detail: content }));
 
-    this.showTab("guide");
+    // 홈에서 특정 탭으로 바로 들어올 수 있다 (?content=id&tab=cards)
+    var startTab = qp("tab", "guide");
+    this.showTab(TAB_ORDER.indexOf(startTab) >= 0 ? startTab : "guide");
   };
+
+  /* ── 마무리(5단계): 모의시험 · PPT ───────────────────────
+     패널을 index.html 템플릿이 아니라 여기서 만든다. 정적 사이트판과
+     아티팩트판이 같은 템플릿을 쓰는데, 마무리는 final.js 가 있을 때만
+     의미가 있어서 틀을 미리 박아두지 않는다. */
+  App.prototype.renderFinal = function () {
+    var panel = qs("#panel-final");
+    if (!panel) {
+      panel = document.createElement("div");
+      panel.id = "panel-final";
+      panel.className = "app-panel";
+      panel.setAttribute("data-panel", "final");
+      panel.hidden = true;
+      var after = qs("#panel-output");
+      if (after && after.parentNode) after.parentNode.insertBefore(panel, after.nextSibling);
+      else (qs("#app-root") || document.body).appendChild(panel);
+    }
+    if (global.StudyFinal) this.final = global.StudyFinal.mount(panel, this.content, this.adapter, this.progress);
+    else panel.innerHTML = '<p class="picker-empty">마무리 단계를 불러오지 못했습니다. 새로고침 해 보세요.</p>';
+  };
+
+  // 학습자료의 그림(원문에서 잘라 온 것 포함)을 누르면 크게 본다
+  function bindLightbox() {
+    if (bindLightbox.done) return;
+    bindLightbox.done = true;
+    document.addEventListener("click", function (e) {
+      var img = e.target && e.target.closest && e.target.closest("img.zoomable");
+      if (!img) return;
+      var box = document.createElement("div");
+      box.className = "lightbox";
+      box.setAttribute("role", "dialog");
+      box.setAttribute("aria-label", "그림 크게 보기");
+      var big = document.createElement("img");
+      big.src = img.src; big.alt = img.alt || "";
+      var close = document.createElement("button");
+      close.type = "button"; close.className = "lightbox-close"; close.setAttribute("aria-label", "닫기"); close.textContent = "✕";
+      box.appendChild(big); box.appendChild(close);
+      function done() { box.remove(); document.removeEventListener("keydown", onKey); }
+      function onKey(ev) { if (ev.key === "Escape") done(); }
+      box.addEventListener("click", done);
+      document.addEventListener("keydown", onKey);
+      document.body.appendChild(box);
+      close.focus();
+    });
+  }
 
   // ── HERO / PITCH ─────────────────────────────────────────
   App.prototype.renderHero = function () {
@@ -445,10 +501,12 @@
     bar.appendChild(home);
 
     var tabsHtml = TAB_ORDER.map(function (tab, i) {
-      var label = (adapter.tabLabels && adapter.tabLabels[tab]) || tab;
+      var label = (adapter.tabLabels && adapter.tabLabels[tab]) || TAB_DEFAULT_LABEL[tab] || tab;
+      // 어댑터의 stageTags 는 다섯 단계까지만 안다. 그 뒤는 번호로 이어 붙인다.
+      var tag = tags[i] || (i >= 5 ? i + "단계" : "");
       return '<button class="tab-btn" data-tab="' + tab + '" role="tab" aria-selected="false" ' +
         'style="--tab-color:var(--' + TAB_COLOR[tab] + ')">' + B.esc(label) +
-        (tags[i] ? ' <span class="tag">' + B.esc(tags[i]) + "</span>" : "") + "</button>";
+        (tag ? ' <span class="tag">' + B.esc(tag) + "</span>" : "") + "</button>";
     }).join("");
     var tabs = B.el("div", "tab-list", tabsHtml);
     tabs.setAttribute("role", "tablist");
@@ -607,7 +665,8 @@
         // blockKey 는 연습문제 진도를 저장할 때 쓰는 자리표다. 모듈 안에서
         // 블록 순서가 바뀌면 기록도 함께 옮겨가야 하므로 id+순번으로 잡는다.
         body.appendChild(B.renderBlock(b, {
-          adapter: adapter, progress: progress, blockKey: m.id + "#" + bi
+          adapter: adapter, progress: progress, blockKey: m.id + "#" + bi,
+          figures: content.figures || null
         }));
       });
       section.appendChild(head);

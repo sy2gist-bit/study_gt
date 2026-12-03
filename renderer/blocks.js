@@ -377,6 +377,23 @@
     return card;
   }
 
+  /* figureCard 의 그림 주소. "fig:<id>" 는 PDF 에서 잘라 온 그림(content.figures)을
+     가리킨다. 모델이 적은 주소를 그대로 믿지 않고, 이 앱이 만든 것(/_blob/, 이미지
+     data URL)과 https 주소만 쓴다. */
+  function figureUrl(uri, ctx) {
+    if (!uri || typeof uri !== "string") return "";
+    if (uri.indexOf("fig:") === 0) {
+      var f = ctx && ctx.figures && ctx.figures[uri.slice(4)];
+      uri = f && f.url;
+      if (!uri) return "";
+    }
+    if (/^\/_blob\/[A-Za-z0-9_\-.]+$/.test(uri)) return uri;
+    if (/^data:image\/(png|jpeg|webp|gif);base64,/i.test(uri)) return uri;
+    if (/^https:\/\//i.test(uri)) return uri;
+    if (/^(\.\.?\/)?[A-Za-z0-9_\-./]+\.(png|jpe?g|webp|gif|svg)$/i.test(uri)) return uri; // 번들된 정적 그림
+    return "";
+  }
+
   // ── 블록 타입 렌더러 ──────────────────────────────────────
   var BLOCK_RENDERERS = {
     prose: function (b, ctx) {
@@ -419,7 +436,8 @@
     },
     figureCard: function (b, ctx) {
       var html = (b.items || []).map(function (f) {
-        var img = f.imageUri ? '<img src="' + esc(f.imageUri) + '" alt="' + esc(f.tag || "") + '">' : "";
+        var uri = figureUrl(f.imageUri, ctx);
+        var img = uri ? '<img class="zoomable" loading="lazy" src="' + esc(uri) + '" alt="' + esc(f.tag || f.caption || "그림") + '">' : "";
         return '<div class="fig-card"><div class="f-tag">' + esc(f.tag || "") + "</div>" +
           "<p>" + applyNotation(f.caption, ctx.adapter) + "</p>" + img +
           (f.takeaway ? '<div class="f-line">' + applyNotation(f.takeaway, ctx.adapter) + "</div>" : "") +

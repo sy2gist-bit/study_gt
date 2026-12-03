@@ -83,6 +83,10 @@
           '<input type="file" id="ing-files" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.gif,.txt,.md,.markdown"></label>' +
           '<div id="ing-resume"></div>' +
           '<div id="ing-range"></div>' +
+          '<div class="ing-figs" id="ing-figs" hidden>' +
+            '<label class="ing-field"><span><input type="checkbox" id="ing-withfigs"> PDF 속 <b>그림·표</b>도 잘라서 학습자료에 넣기</span></label>' +
+            '<p class="ing-hint">논문·교재의 Figure·Table 을 그대로 잘라 와 해설을 붙이고, 표는 글자로도 옮겨 적습니다. 쪽마다 한 번 더 살펴보느라 <b>시간과 Claude 사용량이 더 듭니다</b> (최대 30쪽).</p>' +
+          "</div>" +
           '<div class="ing-row">' +
             '<label class="ing-field ing-inline"><span>학습 목적</span><select id="ing-mode"><option value="exam">시험 대비</option><option value="presentation">발표 준비</option></select></label>' +
             '<label class="ing-field ing-inline"><span>목표일 <span class="ing-optional">(선택)</span></span><input type="date" id="ing-date"></label>' +
@@ -133,6 +137,12 @@
           ranger.setFiles(e.target.files);
         });
       }
+      // 그림·표 가져오기는 PDF 를 골랐을 때만 보인다
+      modal.querySelector("#ing-files").addEventListener("change", function (e) {
+        var hasPdf = Array.prototype.some.call(e.target.files || [], function (f) { return /\.pdf$/i.test(f.name || ""); });
+        modal.querySelector("#ing-figs").hidden = !hasPdf || !global.StudyFigures;
+        if (!hasPdf) modal.querySelector("#ing-withfigs").checked = false;
+      });
 
       modal.querySelector("#ing-start").addEventListener("click", function () {
         var files = modal.querySelector("#ing-files").files;
@@ -161,6 +171,7 @@
           sample: rt.sample,
           files: files,
           pageSelection: ranger ? ranger.selection() : null,
+          withFigures: !!(modal.querySelector("#ing-withfigs") && modal.querySelector("#ing-withfigs").checked),
           mode: modal.querySelector("#ing-mode").value,
           targetDate: modal.querySelector("#ing-date").value || null,
           existingAdapters: adapters,

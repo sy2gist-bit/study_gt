@@ -27,11 +27,22 @@
     root.appendChild(tpl.content.cloneNode(true));
   }
 
+  // render.js 앞에 붙는 선택 모듈들 — 하나가 실패해도 앱은 뜬다
+  // (figures.js: PDF 그림·표 가져오기, final.js: 마무리 단계 모의시험·PPT 연결)
+  var EXTRA = ["figures.js", "final.js"];
+  function loadScript(src) {
+    return new Promise(function (res) {
+      var s = document.createElement("script");
+      s.src = src;
+      s.onload = function () { res(true); };
+      s.onerror = function () { console.warn("[boot] 불러오지 못함:", src); res(false); };
+      document.body.appendChild(s);
+    });
+  }
   function injectRenderer() {
-    var s = document.createElement("script");
-    s.src = "render.js";
-    s.onerror = function () { fail("렌더러를 불러오지 못했습니다."); };
-    document.body.appendChild(s);
+    return EXTRA.reduce(function (p, src) { return p.then(function () { return loadScript(src); }); }, Promise.resolve())
+      .then(function () { return loadScript("render.js"); })
+      .then(function (ok) { if (!ok) fail("렌더러를 불러오지 못했습니다."); });
   }
 
   // ── 선택 화면 꾸미기 ────────────────────────────────────

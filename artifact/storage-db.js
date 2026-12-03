@@ -40,7 +40,15 @@
               var c = snapToContent(s);
               if (!c) return null;
               index[c.meta.id] = { where: "mine", owner: rt.uid };
-              return { meta: summaryOf(c), __src: "mine", __owner: rt.uid };
+              // __home: 홈 화면 아이콘(어댑터)과 복습 대기 배지에만 쓰는 정보.
+              // 선반(공유 목록)에는 싣지 않으므로 summaryOf 와 따로 둔다.
+              return {
+                meta: summaryOf(c), __src: "mine", __owner: rt.uid,
+                __home: {
+                  adapter: c.adapter || null,
+                  cardIds: (c.cards || []).map(function (k) { return k && k.id; }).filter(Boolean)
+                }
+              };
             }).filter(Boolean);
           }).catch(function () { return []; })
         : Promise.resolve([]);

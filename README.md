@@ -179,7 +179,7 @@ https://app.netlify.com/drop 에 `study-guide-template` **폴더째로** 드래�
 | 게시 경로 | 원본 |
 |---|---|
 | `index.html`, `runtime.js`, `storage-db.js`, `progress-db.js`, `ingest-sample.js`, `ingest-ui-art.js`, `boot.js` | `artifact/` 의 같은 이름 |
-| `style.css`, `blocks.js`, `flashcard.js`, `output.js`, `render.js`, `portable.js`, `problem-solve.js`, `ingest-prompts.js`, `pdf-range.js`, `pdf-range-ui.js` | `renderer/` 의 같은 이름 |
+| `style.css`, `blocks.js`, `flashcard.js`, `output.js`, `render.js`, `portable.js`, `problem-solve.js`, `figures.js`, `final.js`, `ingest-prompts.js`, `pdf-range.js`, `pdf-range-ui.js` | `renderer/` 의 같은 이름 |
 | `content/*.json`, `adapters/*.json` | 저장소의 같은 경로 |
 | `vendor/fsrs.bundle.js`, `vendor/pdfjs/pdf.min.mjs` | `renderer/vendor/` 의 같은 경로 |
 | `vendor/pdfjs/pdf-init.mjs` | **`artifact/pdf-init.mjs`** (renderer 것이 아님) |
@@ -212,6 +212,8 @@ study-guide-template/
     ingest-ui.js               "새 자료로 만들기" 모달 (API 키 입력란 있음) ← 정적 사이트판 전용
     portable.js                자료를 .studyguide.json 한 파일로 내보내기/들여오기 — 두 판 공용
     problem-solve.js            연습문제를 세 라운드 다 푼 뒤에만 뜨는 "다른 풀이로 한 번 더" 버튼 — 두 판 공용
+    figures.js                 PDF 에서 그림·표를 잘라 해설을 붙여 학습자료에 넣는다(선택) — 두 판 공용
+    final.js                   마무리(5단계) — 모의시험과 PPT 스튜디오 연결 — 두 판 공용
     ingest-prompts.js           생성 프롬프트와 분량 목표 · 생성 후 자가 점검 — 두 판 공용
     pdf-range.js                PDF 북마크에서 챕터 읽기 + 쪽 범위 문자열 파싱 — 두 판 공용
     pdf-range-ui.js              그 고르기 UI. 스타일을 직접 주입한다(style.css 는 과목 중립이라 안 건드림)
@@ -320,6 +322,29 @@ study-guide-template/
   항목 3개"로 노출합니다.
 
 ## 수정 이력
+
+### 2026-12-03 (2) — 아티팩트에만 있던 두 모듈을 저장소로 가져오기
+
+**문제.** 아티팩트판에만 `figures.js` 와 `final.js` 가 올라가 있었습니다. 저장소에는
+없어서, 저장소 쪽 변경을 올리면 그대로 지워지는 상황이었고 정적 사이트판에는
+아예 없는 기능이었습니다.
+
+**고침.** 두 모듈과 그것이 필요로 하는 배관만 골라 저장소로 가져왔습니다. 아티팩트
+쪽에 따로 구현돼 있던 아이콘 홈 화면은 가져오지 않았습니다 — 저장소 쪽(커밋 9c19775)을
+기준으로 삼습니다.
+
+- **`renderer/figures.js`** — PDF 쪽을 그려 Claude 에게 보여 주고 그림·표 영역을 받아
+  잘라냅니다. 잘라낸 것마다 "읽어야 할 것" 한 줄과 읽는 법을 붙이고, 표는 글자로도
+  옮겨 적습니다. "새 자료로 만들기"에서 켜야 돌고, 실패해도 생성 전체는 계속됩니다.
+- **`renderer/final.js`** — 마지막 탭 **마무리(5단계)**. 이 자료만으로 시험지를 만들어
+  치르고 채점하고, 정리한 내용을 PPT 스튜디오로 넘깁니다.
+- **두 배포판이 같은 모듈을 쓰게 맞춤습니다.** 아티팩트판은 보는 사람의 Claude
+  세션으로, 정적 사이트판은 저장해 둔 API 키로 묻습니다(`final.js` 의 `askClaude`).
+  어느 쪽도 없으면 TypeError 대신 사람이 읽을 말을 띄우고 버팸니다.
+- **그림 주소를 걸러서 씁니다.** `blocks.js` 의 `figureUrl` 은 모델이 적은 주소를 그대로
+  믿지 않고, 이 앱이 만든 것(`/_blob/`, 이미지 data URL)과 https 주소만 통과시킵니다.
+- **탭 바가 다섯 개에서 여섯 개로.** 어댑터의 `stageTags` 는 다섯 단계까지만 알아서,
+  그 뒤는 번호로 이어 붙입니다. 어댑터를 고치지 않아도 마무리 탭이 뜨니다.
 
 ### 2026-12-03 — 홈 화면: 제목을 읽기 전에 과목을 알아보게
 
