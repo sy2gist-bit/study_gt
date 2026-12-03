@@ -90,6 +90,7 @@
      알아보게 한다: 색과 글리프가 과목을, 배지가 오늘 할 일을 말한다.
      색·글리프는 어댑터에서 오므로(blocks.js iconFor) 이 파일은 과목을 모른다. */
   App.prototype.renderPicker = function () {
+    var self = this;
     var staticList = fetch("../content/manifest.json")
       .then(function (r) { return r.json(); })
       .then(function (list) {
@@ -121,10 +122,25 @@
           it.adapterObj = adapters[it.adapter] || null;
           it.due = due[it.id] || 0;
         });
+        pickColors(all);
         return { mine: mine, samples: samples };
       });
     }).then(function (g) {
-      var mine = g.mine, samples = g.samples;
+      self.home = g;
+      self.drawHome();
+    });
+  };
+
+  /* 홈을 그린다. 자료는 renderPicker 가 한 번만 읽어 두고, 보기를 바꿀 때마다
+     여기만 다시 돈다 — 토글 한 번에 네트워크를 다시 타지 않게. */
+  App.prototype.drawHome = function () {
+    var self = this;
+    var mine = this.home.mine, samples = this.home.samples;
+    var view = loadView();
+    var isList = view === "list";
+    var canImport = !!(global.StudyPortable && global.StudyStorage);
+
+    {
       var totalDue = mine.concat(samples).reduce(function (n, it) { return n + it.due; }, 0);
 
       document.body.innerHTML =
@@ -147,61 +163,92 @@
           '<section class="picker-section">' +
             // 아티팩트판에서는 남이 공유한 자료도 이 목록에 섞인다(boot.js 가 배지를 붙인다).
             '<div class="section-head"><h2>' + (global.StudyRuntime ? "내 자료 · 공유받은 자료" : "내 학습 자료") + "</h2>" +
-            '<input type="search" id="picker-filter" class="picker-filter" placeholder="제목으로 찾기" hidden></div>' +
-            '<div class="icon-grid" id="picker-grid"></div>' +
-            '<p class="picker-empty" id="picker-empty" hidden>아직 만든 자료가 없습니다. 위의 <b>새 자료</b> 아이콘으로 시작해 보세요.</p>' +
+              '<input type="search" id="picker-filter" class="picker-filter" placeholder="제목으로 찾기" aria-label="제목으로 찾기" hidden>' +
+              '<button type="button" class="view-toggle" id="view-toggle" aria-pressed="' + isList + '">' +
+                (isList ? GRID_SVG : LIST_SVG) +
+                "<span>" + (isList ? "아이콘으로 보기" : "목록·관리") + "</span></button>" +
+            "</div>" +
+            (isList
+              ? '<div class="picker-grid" id="picker-grid"></div>'
+              : '<div class="icon-grid" id="icon-grid"></div>') +
+            '<p class="picker-empty" id="picker-empty" hidden>아직 만든 자료가 없습니다. 위의 <b>새 자료</b>로 시작해 보세요.</p>' +
           "</section>" +
 
           (samples.length
             ? '<section class="picker-section">' +
                 '<div class="section-head"><h2>예시로 둘러보기</h2></div>' +
                 '<p class="section-note">이 저장소에 함께 들어 있는 완성본입니다. 어떤 모습으로 만들어지는지 먼저 보세요.</p>' +
-                '<div class="icon-grid" id="picker-grid-samples"></div>' +
+                (isList
+                  ? '<div class="picker-grid" id="picker-grid-samples"></div>'
+                  : '<div class="icon-grid" id="icon-grid-samples"></div>') +
               "</section>"
             : "") +
         "</div>";
+    }
 
-      var grid = qs("#picker-grid");
-      pickColors(mine.concat(samples));
-      fillGrid(grid, mine);
+    var grid = qs("#picker-grid") || qs("#icon-grid");
+
+    if (isList) {
+      // 목록 보기에서는 시작하는 두 가지를 격자 밖, 목록 위에 따로 둔다.
+      var row = B.el("div", "start-row");
+      row.appendChild(startCard("start-new", "＋", "새 자료로 만들기",
+        "PDF · 사진 · 텍스트를 올리면 " +
+        (global.StudyRuntime ? "내 Claude 계정으로 만듭니다 (API 키 필요 없음)" : "Anthropic API 키로 만듭니다"), true));
+      if (canImport) {
+        row.appendChild(startCard("start-import", "⬆", "파일에서 가져오기",
+          "내려받아 둔 <code>.studyguide.json</code> — 만드는 과정이 없어 한도와 무관합니다", false));
+      }
+      grid.parentNode.insertBefore(row, grid);
+
+      fillList(grid, mine);
+      if (samples.length) fillList(qs("#picker-grid-samples"), samples);
+      // 아티팩트판 boot.js 가 이 목록에 공유 배지·공유 단추를 붙인다.
+      global.dispatchEvent(new CustomEvent("study:picker-list-rendered"));
+    } else {
+      fillIconGrid(grid, mine);
       grid.appendChild(actionTile("start-new", PLUS_SVG, "새 자료", "만들기",
         "PDF · 사진 · 텍스트를 올리면 " +
         (global.StudyRuntime ? "내 Claude 계정으로 만듭니다 (API 키 필요 없음)" : "Anthropic API 키로 만듭니다")));
-      if (global.StudyPortable && global.StudyStorage) {
+      if (canImport) {
         grid.appendChild(actionTile("start-import", UPLOAD_SVG, "파일에서", "가져오기",
           "내려받아 둔 .studyguide.json — 만드는 과정이 없어 한도와 무관합니다"));
       }
-      if (samples.length) fillGrid(qs("#picker-grid-samples"), samples);
-      qs("#picker-empty").hidden = mine.length > 0;
+      if (samples.length) fillIconGrid(qs("#icon-grid-samples"), samples);
+    }
+    qs("#picker-empty").hidden = mine.length > 0;
 
-      // 자료가 많아지면 격자만으로는 못 찾는다. 그때만 찾기 칸을 보여준다.
-      if (mine.length > 8) {
-        var filter = qs("#picker-filter");
-        filter.hidden = false;
-        filter.addEventListener("input", function () {
-          var q = filter.value.trim().toLowerCase();
-          Array.prototype.forEach.call(grid.children, function (cell) {
-            if (!cell.dataset.search) return;   // 새 자료·가져오기 타일은 늘 보인다
-            cell.hidden = !!q && cell.dataset.search.indexOf(q) < 0;
-          });
-        });
-      }
-
-      qs("#start-new").addEventListener("click", function () {
-        if (!global.StudyIngestUI) { alert("생성 기능을 불러오지 못했습니다. 페이지를 새로고침 해보세요."); return; }
-        global.StudyIngestUI.openModal({
-          onDone: function (content) { location.href = "?content=" + encodeURIComponent(content.meta.id); }
+    // 자료가 많아지면 눈으로는 못 찾는다. 그때만 찾기 칸을 보여준다.
+    if (mine.length > 8) {
+      var filter = qs("#picker-filter");
+      filter.hidden = false;
+      filter.addEventListener("input", function () {
+        var q = filter.value.trim().toLowerCase();
+        Array.prototype.forEach.call(grid.children, function (cell) {
+          if (!cell.dataset.search) return;   // 새 자료·가져오기 타일은 늘 보인다
+          cell.hidden = !!q && cell.dataset.search.indexOf(q) < 0;
         });
       });
+    }
 
-      // 내려받아 둔 파일을 다시 들여온다. 들여오기는 Claude 를 부르지 않는다.
-      var imp = qs("#start-import");
-      if (imp) imp.addEventListener("click", function () {
-        global.StudyPortable.pickAndImport().then(function (content) {
-          if (content) location.href = "?content=" + encodeURIComponent(content.meta.id);
-        }, function (err) {
-          alert("가져오지 못했습니다: " + ((err && err.message) || err));
-        });
+    qs("#view-toggle").addEventListener("click", function () {
+      saveView(isList ? "icons" : "list");
+      self.drawHome();
+    });
+
+    qs("#start-new").addEventListener("click", function () {
+      if (!global.StudyIngestUI) { alert("생성 기능을 불러오지 못했습니다. 페이지를 새로고침 해보세요."); return; }
+      global.StudyIngestUI.openModal({
+        onDone: function (content) { location.href = "?content=" + encodeURIComponent(content.meta.id); }
+      });
+    });
+
+    // 내려받아 둔 파일을 다시 들여온다. 들여오기는 Claude 를 부르지 않는다.
+    var imp = qs("#start-import");
+    if (imp) imp.addEventListener("click", function () {
+      global.StudyPortable.pickAndImport().then(function (content) {
+        if (content) location.href = "?content=" + encodeURIComponent(content.meta.id);
+      }, function (err) {
+        alert("가져오지 못했습니다: " + ((err && err.message) || err));
       });
     });
   };
@@ -210,6 +257,33 @@
   var HOME_SVG = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5h-5v5H5a1 1 0 0 1-1-1Z"/></svg>';
   var PLUS_SVG = '<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg>';
   var UPLOAD_SVG = '<svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4"/><path d="m7.5 8.5 4.5-4.5 4.5 4.5"/><path d="M4.5 15v3.5a1.5 1.5 0 0 0 1.5 1.5h12a1.5 1.5 0 0 0 1.5-1.5V15"/></svg>';
+
+  var LIST_SVG = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M9 6h11"/><path d="M9 12h11"/><path d="M9 18h11"/><path d="M4.5 6h.01"/><path d="M4.5 12h.01"/><path d="M4.5 18h.01"/></svg>';
+  var GRID_SVG = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.8"/></svg>';
+
+  /* 홈의 보기 방식. 기본은 아이콘이고, 공유·내려받기 같은 관리는 목록에서 한다.
+     고른 것은 이 브라우저에만 남는다 — 진도가 아니라 화면 취향이라서 localStorage
+     로 충분하고, 저장소를 못 쓰는 상황에서도 홈은 떠야 한다. */
+  var VIEW_KEY = "studyguide:home-view";
+  function loadView() {
+    try { return localStorage.getItem(VIEW_KEY) === "list" ? "list" : "icons"; } catch (e) { return "icons"; }
+  }
+  function saveView(v) {
+    try { localStorage.setItem(VIEW_KEY, v); } catch (e) { /* 사생활 보호 모드 등 — 이번 화면에만 적용된다 */ }
+  }
+
+  // 목록 보기의 "새 자료로 만들기" · "파일에서 가져오기"
+  function startCard(id, mark, title, subHtml, primary) {
+    var b = document.createElement("button");
+    b.type = "button";
+    b.id = id;
+    b.className = "start-card" + (primary ? " start-primary" : "");
+    b.innerHTML =
+      '<span class="start-icon" aria-hidden="true">' + mark + "</span>" +
+      '<span class="start-body"><span class="start-title">' + B.esc(title) + "</span>" +
+      '<span class="start-sub">' + subHtml + "</span></span>";
+    return b;
+  }
 
   function todayLabel() {
     var DAYS = ["일", "월", "화", "수", "목", "금", "토"];
@@ -326,17 +400,45 @@
     });
   }
 
-  function fillGrid(grid, items) {
+  // 자료 하나를 파일로 내보낸다. 파일만 있으면 Claude 사용 한도와 무관하게,
+  // 다른 기기에서도 그대로 공부할 수 있다. 두 보기에서 같은 단추를 쓴다.
+  function exportBtn(it, svg) {
+    if (!global.StudyPortable) return null;
+    var dl = document.createElement("button");
+    dl.type = "button";
+    dl.className = "picker-export";
+    dl.title = "파일로 내려받기 — 한도·인터넷과 무관하게, 다른 기기에서도 공부할 수 있습니다";
+    dl.setAttribute("aria-label", (it.title || "자료") + " 파일로 내려받기");
+    dl.innerHTML = svg;
+    dl.addEventListener("click", function (e) {
+      e.preventDefault(); e.stopPropagation();
+      dl.disabled = true;
+      global.StudyPortable.exportContent(it.id)
+        .catch(function (err) { alert("내려받지 못했습니다: " + ((err && err.message) || err)); })
+        .then(function () { dl.disabled = false; });
+    });
+    return dl;
+  }
+
+  var DL_SVG = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v12"/><path d="m7.5 11.5 4.5 4.5 4.5-4.5"/><path d="M4.5 19.5h15"/></svg>';
+
+  function factsOf(it) {
+    var facts = [];
+    if (it.modules) facts.push("학습자료 " + it.modules + "개");
+    if (it.cards) facts.push("카드 " + it.cards + "장");
+    if (it.minutes) facts.push("약 " + it.minutes + "분");
+    return facts;
+  }
+
+  // 아이콘 보기 — 홈의 기본. 제목을 읽기 전에 과목을 알아보는 것이 일이다.
+  function fillIconGrid(grid, items) {
     items.forEach(function (it) {
       var sub = htmlToPlainText(it.subtitle || "");
-      var facts = [];
-      if (it.modules) facts.push("학습자료 " + it.modules + "개");
-      if (it.cards) facts.push("카드 " + it.cards + "장");
-      if (it.minutes) facts.push("약 " + it.minutes + "분");
+      var facts = factsOf(it);
 
       var a = document.createElement("a");
       a.href = "?content=" + encodeURIComponent(it.id);
-      a.className = "picker-card icon-tile";
+      a.className = "icon-tile";
       // 아이콘에 담기지 않는 것들은 툴팁으로 — 격자는 조용해야 한다.
       a.title = (it.title || "") + (facts.length ? "\n" + facts.join(" · ") : "") + (sub ? "\n\n" + sub : "");
       a.innerHTML =
@@ -344,33 +446,44 @@
           B.iconHtml(it.adapterObj, it.id, 96, it.title || "자료", it.color) +
           (it.due ? '<span class="icon-badge">' + it.due + "</span>" : "") +
         "</span>" +
-        '<span class="icon-label">' + B.esc(it.title || "(제목 없음)") + "</span>" +
-        // boot.js(아티팩트판)가 여기에 "내 자료"·"공유됨" 배지를 붙인다. 비어 있으면 안 보인다.
-        '<span class="eyebrow"></span>';
+        '<span class="icon-label">' + B.esc(it.title || "(제목 없음)") + "</span>";
 
       var cell = document.createElement("div");
       cell.className = "icon-cell";
       cell.dataset.search = String(it.title || "").toLowerCase() + " " + sub.toLowerCase();
       cell.appendChild(a);
+      var dl = exportBtn(it, DL_SVG);
+      if (dl) cell.appendChild(dl);
+      grid.appendChild(cell);
+    });
+  }
 
-      // 자료 하나를 파일로 내보낸다. 파일만 있으면 Claude 사용 한도와 무관하게,
-      // 다른 기기에서도 그대로 공부할 수 있다.
-      if (global.StudyPortable) {
-        var dl = document.createElement("button");
-        dl.type = "button";
-        dl.className = "picker-export";
-        dl.title = "파일로 내려받기 — 한도·인터넷과 무관하게, 다른 기기에서도 공부할 수 있습니다";
-        dl.setAttribute("aria-label", (it.title || "자료") + " 파일로 내려받기");
-        dl.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v12"/><path d="m7.5 11.5 4.5 4.5 4.5-4.5"/><path d="M4.5 19.5h15"/></svg>';
-        dl.addEventListener("click", function (e) {
-          e.preventDefault(); e.stopPropagation();
-          dl.disabled = true;
-          global.StudyPortable.exportContent(it.id)
-            .catch(function (err) { alert("내려받지 못했습니다: " + ((err && err.message) || err)); })
-            .then(function () { dl.disabled = false; });
-        });
-        cell.appendChild(dl);
-      }
+  /* 목록 보기 — 한 줄에 다 적어 두는 관리용 화면. 아티팩트판에서는 boot.js 가
+     여기에 "내 자료"·"공유됨" 배지와 공유 단추를 붙인다(study:picker-list-rendered).
+     그래서 격자 id 와 카드 class 이름을 boot.js 가 아는 그대로 둔다. */
+  function fillList(grid, items) {
+    items.forEach(function (it) {
+      // 자르기는 이스케이프 "전에" 해야 한다 — 이스케이프된 문자열을 자르면
+      // &amp; 같은 엔티티가 중간에서 끊겨 깨진 글자가 남는다.
+      var sub = htmlToPlainText(it.subtitle || "");
+      var facts = factsOf(it);
+
+      var a = document.createElement("a");
+      a.href = "?content=" + encodeURIComponent(it.id);
+      a.className = "picker-card";
+      a.innerHTML =
+        '<div class="eyebrow">' + B.esc(it.eyebrow || "") + "</div>" +
+        '<div class="picker-title">' + B.esc(it.title || "(제목 없음)") + "</div>" +
+        '<div class="picker-sub">' + B.esc(sub.length > 120 ? sub.slice(0, 120) + "…" : sub) + "</div>" +
+        (facts.length ? '<div class="picker-facts">' + B.esc(facts.join(" · ")) + "</div>" : "") +
+        '<span class="picker-go">공부하러 가기 →</span>';
+
+      var cell = document.createElement("div");
+      cell.className = "picker-cell";
+      cell.dataset.search = String(it.title || "").toLowerCase() + " " + sub.toLowerCase();
+      cell.appendChild(a);
+      var dl = exportBtn(it, DL_SVG);
+      if (dl) cell.appendChild(dl);
       grid.appendChild(cell);
     });
   }

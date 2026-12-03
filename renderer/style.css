@@ -442,8 +442,6 @@ section,.mod,.para-card{ scroll-margin-top:84px; }
 }
 .icon-action .icon-label{ color:var(--ink-soft); }
 /* boot.js(아티팩트판)가 넣는 "내 자료"·"공유됨" 배지 자리. 비면 안 보인다. */
-.icon-tile .eyebrow:empty{ display:none; }
-.icon-tile .eyebrow{ letter-spacing:0; text-transform:none; }
 .local-badge,.mine-badge,.shared-badge{ font-family:var(--font-ui); font-size:10.5px; padding:2px 8px; border-radius:999px; background:var(--teal-soft); color:var(--teal); font-weight:700; }
 .shared-badge{ background:var(--blue-soft); color:var(--blue); }
 
@@ -466,7 +464,10 @@ section,.mod,.para-card{ scroll-margin-top:84px; }
 /* 한글에는 자간을 벌리거나 대문자로 바꾸는 장식이 안 맞는다 — 그냥 작고 묵직하게 */
 .section-head h2{ font-size:13px; font-weight:700; color:var(--ink-faint); }
 .section-note{ font-size:13px; color:var(--ink-soft); margin:-8px 0 16px; }
-.picker-filter{ margin-left:auto; font-family:inherit; font-size:13px; padding:6px 10px; border:1px solid var(--line); border-radius:var(--r-xs); background:var(--surface); color:var(--ink); min-width:180px; }
+/* 제목이 남는 자리를 먹어, 찾기 칸과 보기 전환이 오른쪽에 붙는다.
+   (찾기 칸은 자료가 많을 때만 뜨므로 margin-left:auto 를 거기 걸면 안 된다) */
+.section-head h2{ margin-right:auto; }
+.picker-filter{ font-family:inherit; font-size:13px; padding:6px 10px; border:1px solid var(--line); border-radius:var(--r-xs); background:var(--surface); color:var(--ink); min-width:180px; }
 .picker-empty{ font-size:13.5px; color:var(--ink-soft); padding:18px 20px; border:1px dashed var(--line); border-radius:var(--r-md); background:var(--surface-soft); }
 
 @media (max-width:640px){
@@ -747,4 +748,58 @@ img.zoomable{ cursor:zoom-in; background:#fff; }
   .exam-result-head{ gap:14px; padding:14px; }
   .exam-score .num{ font-size:34px; }
   .fin-hist-row{ grid-template-columns:78px 56px 1fr 36px; }
+}
+
+/* ===== 홈: 목록 보기 =====
+   아이콘 화면은 "뭘 공부할지 고르는" 곳이고, 목록은 "자료를 관리하는" 곳이다.
+   한 줄에 제목·설명·분량이 다 적히고, 아티팩트판에서는 boot.js 가 여기에
+   공유 배지와 공유/해제 단추를 붙인다. */
+.view-toggle{
+  display:inline-flex; align-items:center; gap:7px; flex:none;
+  font-family:inherit; font-size:12.5px; font-weight:600;
+  padding:7px 13px 7px 11px; border:1px solid var(--line); border-radius:999px;
+  background:var(--surface); color:var(--ink-soft); cursor:pointer;
+}
+.view-toggle:hover{ border-color:var(--ink-faint); color:var(--ink); }
+.view-toggle[aria-pressed="true"]{ background:var(--surface-soft); color:var(--ink); border-color:var(--ink-faint); }
+
+.picker-grid{ display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:14px; align-items:stretch; }
+.picker-cell{ position:relative; display:flex; }
+.picker-cell > .picker-card{ display:flex; flex-direction:column; flex:1; }
+.picker-card{
+  display:block; width:100%; text-align:left; text-decoration:none;
+  padding:18px 20px; border:1px solid var(--line); border-radius:var(--r-md);
+  background:var(--surface); box-shadow:var(--sh-1); cursor:pointer; font-family:inherit;
+}
+.picker-card:hover{ border-color:var(--ink-faint); box-shadow:var(--sh-2); }
+.picker-card .picker-title{ font-family:var(--font-serif); font-size:19px; font-weight:700; color:var(--ink); margin:4px 0; }
+.picker-card .picker-sub{ font-size:13px; color:var(--ink-soft); line-height:1.6; }
+.picker-card .eyebrow{ letter-spacing:0; text-transform:none; }
+.picker-facts{ font-family:var(--font-ui); font-size:12px; color:var(--ink-faint); margin-top:8px; font-variant-numeric:tabular-nums; }
+/* 카드 높이가 제각각이어도 "공부하러 가기" 는 아래에 가지런히 놓는다 */
+.picker-go{ display:inline-block; margin-top:auto; padding-top:12px; font-size:13px; font-weight:600; color:var(--blue); }
+.picker-card:hover .picker-go{ text-decoration:underline; }
+/* 목록에서는 내려받기 단추를 숨기지 않는다 — 여기가 관리하는 자리라서 */
+.picker-cell .picker-export{ top:10px; right:10px; left:auto; opacity:1; border-radius:var(--r-xs); }
+
+.start-row{ display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:12px; margin-bottom:20px; }
+.start-card{
+  display:flex; align-items:flex-start; gap:12px; text-align:left;
+  padding:16px 18px; border:1px solid var(--line); border-radius:var(--r-md);
+  background:var(--surface); cursor:pointer; font-family:inherit; box-shadow:var(--sh-1);
+}
+.start-card:hover{ border-color:var(--blue); background:var(--blue-soft); }
+.start-primary{ border-color:var(--teal); background:var(--teal-soft); }
+.start-primary:hover{ border-color:var(--teal); background:var(--teal-soft); filter:brightness(1.03); }
+.start-icon{ font-size:20px; font-weight:700; color:var(--blue); line-height:1.2; flex:none; }
+.start-primary .start-icon{ color:var(--teal); }
+.start-body{ display:flex; flex-direction:column; gap:3px; min-width:0; }
+.start-title{ font-size:15.5px; font-weight:700; color:var(--ink); }
+.start-sub{ font-size:12.5px; color:var(--ink-soft); line-height:1.5; }
+.start-sub code{ font-family:var(--font-num); font-size:11.5px; }
+
+@media (max-width:640px){
+  .picker-grid{ grid-template-columns:1fr; }
+  .view-toggle span{ display:none; }
+  .view-toggle{ padding:8px 10px; }
 }

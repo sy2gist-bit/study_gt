@@ -125,12 +125,12 @@
     return true;
   }
 
+  // 홈의 기본은 아이콘 화면이고, 공유 배지·공유 단추가 붙는 곳은 "목록·관리"
+  // 쪽이다. 목록을 그릴 때마다 render.js 가 알려주므로 그때 다시 붙인다.
+  // (아이콘 화면에는 #picker-grid 가 아예 없어 decoratePicker 가 그냥 지나간다)
   function watchPicker(rt) {
-    if (decoratePicker(rt)) return;
-    var tries = 0;
-    var iv = setInterval(function () {
-      if (decoratePicker(rt) || ++tries > 60) clearInterval(iv);
-    }, 150);
+    global.addEventListener("study:picker-list-rendered", function () { decoratePicker(rt); });
+    decoratePicker(rt);
   }
 
   // ── 시작 ────────────────────────────────────────────────
